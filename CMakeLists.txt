@@ -4,6 +4,23 @@ project(cpp_physically_based_path_tracer VERSION 1.0.0 LANGUAGES CXX)
 
 option(PATHTRACER_WARNINGS_AS_ERRORS "Treat compiler warnings as errors" OFF)
 
+add_library(pathtracer_core
+    src/camera.cpp
+    src/cli.cpp
+    src/color_pipeline.cpp
+    src/geometry.cpp
+    src/image.cpp
+    src/materials.cpp
+    src/ppm_writer.cpp
+    src/renderer.cpp
+    src/scenes.cpp
+)
+
+target_include_directories(pathtracer_core PUBLIC
+    $<BUILD_INTERFACE:${CMAKE_CURRENT_SOURCE_DIR}/include>
+)
+target_compile_features(pathtracer_core PUBLIC cxx_std_20)
+
 function(pathtracer_enable_warnings target)
     if(MSVC)
         target_compile_options(${target} PRIVATE /W4 /permissive-)
@@ -12,12 +29,12 @@ function(pathtracer_enable_warnings target)
         endif()
     elseif(CMAKE_CXX_COMPILER_ID MATCHES "GNU|Clang")
         target_compile_options(${target} PRIVATE
-                -Wall
-                -Wextra
-                -Wpedantic
-                -Wconversion
-                -Wsign-conversion
-                -Wshadow
+            -Wall
+            -Wextra
+            -Wpedantic
+            -Wconversion
+            -Wsign-conversion
+            -Wshadow
         )
         if(PATHTRACER_WARNINGS_AS_ERRORS)
             target_compile_options(${target} PRIVATE -Werror)
@@ -25,27 +42,28 @@ function(pathtracer_enable_warnings target)
     endif()
 endfunction()
 
-add_library(pathtracer_core
-        src/camera.cpp
-        src/cli.cpp
-        src/color_pipeline.cpp
-        src/geometry.cpp
-        src/image.cpp
-        src/materials.cpp
-        src/ppm_writer.cpp
-        src/renderer.cpp
-        src/scenes.cpp
-)
-
-target_include_directories(pathtracer_core PUBLIC
-        $<BUILD_INTERFACE:${CMAKE_CURRENT_SOURCE_DIR}/include>
-)
-
-target_compile_features(pathtracer_core PUBLIC cxx_std_20)
-
 pathtracer_enable_warnings(pathtracer_core)
 
 add_executable(pathtracer src/main.cpp)
 target_link_libraries(pathtracer PRIVATE pathtracer_core)
-
 pathtracer_enable_warnings(pathtracer)
+
+include(CTest)
+if(BUILD_TESTING)
+    add_executable(pathtracer_tests tests/tests.cpp)
+    target_link_libraries(pathtracer_tests PRIVATE pathtracer_core)
+    pathtracer_enable_warnings(pathtracer_tests)
+
+    add_test(NAME unit_tests COMMAND pathtracer_tests)
+    add_test(
+        NAME deterministic_render_regression
+        COMMAND ${CMAKE_COMMAND}
+            -DPATHTRACER=$<TARGET_FILE:pathtracer>
+            -DOUTPUT_DIR=${CMAKE_CURRENT_BINARY_DIR}/regression
+            -P ${CMAKE_CURRENT_SOURCE_DIR}/tests/render_regression.cmake
+    )
+    add_test(NAME cli_rejects_invalid_width COMMAND pathtracer --width 0)
+    set_tests_properties(cli_rejects_invalid_width PROPERTIES
+        WILL_FAIL TRUE
+    )
+endif()
