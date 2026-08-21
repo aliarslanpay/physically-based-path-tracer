@@ -26,8 +26,13 @@ function(pathtracer_enable_warnings target)
 endfunction()
 
 add_library(pathtracer_core
+        src/camera.cpp
+        src/color_pipeline.cpp
         src/geometry.cpp
+        src/image.cpp
         src/materials.cpp
+        src/ppm_writer.cpp
+        src/renderer.cpp
 )
 
 target_include_directories(pathtracer_core PUBLIC
