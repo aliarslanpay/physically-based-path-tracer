@@ -27,12 +27,14 @@ endfunction()
 
 add_library(pathtracer_core
         src/camera.cpp
+        src/cli.cpp
         src/color_pipeline.cpp
         src/geometry.cpp
         src/image.cpp
         src/materials.cpp
         src/ppm_writer.cpp
         src/renderer.cpp
+        src/scenes.cpp
 )
 
 target_include_directories(pathtracer_core PUBLIC
