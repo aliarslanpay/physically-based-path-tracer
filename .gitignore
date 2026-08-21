@@ -3,8 +3,11 @@
 /build-*/
 /cmake-build-*/
 
-# Generated render output
-/output/
+# Generated render scratch files (keep the curated examples)
+/output/*
+!/output/materials.ppm
+!/output/cornell.ppm
+!/output/triangles.ppm
 
 # Editor and platform files
 .vscode/
