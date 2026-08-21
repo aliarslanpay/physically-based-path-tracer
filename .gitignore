@@ -1,0 +1,23 @@
+# Out-of-source build trees
+/build/
+/build-*/
+/cmake-build-*/
+
+# Generated render output
+/output/
+
+# Editor and platform files
+.vscode/
+.idea/
+*.swp
+*~
+.DS_Store
+
+# Compiler artifacts
+*.o
+*.obj
+*.a
+*.lib
+*.so
+*.dll
+*.exe

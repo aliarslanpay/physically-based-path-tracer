@@ -1,0 +1,39 @@
+cmake_minimum_required(VERSION 3.20)
+
+project(cpp_physically_based_path_tracer VERSION 1.0.0 LANGUAGES CXX)
+
+option(PATHTRACER_WARNINGS_AS_ERRORS "Treat compiler warnings as errors" OFF)
+
+function(pathtracer_enable_warnings target)
+    if(MSVC)
+        target_compile_options(${target} PRIVATE /W4 /permissive-)
+        if(PATHTRACER_WARNINGS_AS_ERRORS)
+            target_compile_options(${target} PRIVATE /WX)
+        endif()
+    elseif(CMAKE_CXX_COMPILER_ID MATCHES "GNU|Clang")
+        target_compile_options(${target} PRIVATE
+                -Wall
+                -Wextra
+                -Wpedantic
+                -Wconversion
+                -Wsign-conversion
+                -Wshadow
+        )
+        if(PATHTRACER_WARNINGS_AS_ERRORS)
+            target_compile_options(${target} PRIVATE -Werror)
+        endif()
+    endif()
+endfunction()
+
+add_library(pathtracer_core INTERFACE)
+
+target_include_directories(pathtracer_core INTERFACE
+        $<BUILD_INTERFACE:${CMAKE_CURRENT_SOURCE_DIR}/include>
+)
+
+target_compile_features(pathtracer_core INTERFACE cxx_std_20)
+
+add_executable(pathtracer src/main.cpp)
+target_link_libraries(pathtracer PRIVATE pathtracer_core)
+
+pathtracer_enable_warnings(pathtracer)
