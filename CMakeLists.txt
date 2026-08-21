@@ -25,13 +25,18 @@ function(pathtracer_enable_warnings target)
     endif()
 endfunction()
 
-add_library(pathtracer_core INTERFACE)
+add_library(pathtracer_core
+        src/geometry.cpp
+        src/materials.cpp
+)
 
-target_include_directories(pathtracer_core INTERFACE
+target_include_directories(pathtracer_core PUBLIC
         $<BUILD_INTERFACE:${CMAKE_CURRENT_SOURCE_DIR}/include>
 )
 
-target_compile_features(pathtracer_core INTERFACE cxx_std_20)
+target_compile_features(pathtracer_core PUBLIC cxx_std_20)
+
+pathtracer_enable_warnings(pathtracer_core)
 
 add_executable(pathtracer src/main.cpp)
 target_link_libraries(pathtracer PRIVATE pathtracer_core)
