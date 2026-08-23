@@ -3,6 +3,7 @@ cmake_minimum_required(VERSION 3.20)
 project(cpp_physically_based_path_tracer VERSION 1.0.0 LANGUAGES CXX)
 
 option(PATHTRACER_WARNINGS_AS_ERRORS "Treat compiler warnings as errors" OFF)
+option(PATHTRACER_BUILD_BENCHMARKS "Build the acceleration benchmark" ON)
 
 add_library(pathtracer_core
         src/aabb.cpp
@@ -57,6 +58,12 @@ pathtracer_enable_warnings(pathtracer_core)
 add_executable(pathtracer src/main.cpp)
 target_link_libraries(pathtracer PRIVATE pathtracer_core)
 pathtracer_enable_warnings(pathtracer)
+
+if(PATHTRACER_BUILD_BENCHMARKS)
+    add_executable(pathtracer_benchmark benchmarks/acceleration_benchmark.cpp)
+    target_link_libraries(pathtracer_benchmark PRIVATE pathtracer_core)
+    pathtracer_enable_warnings(pathtracer_benchmark)
+endif()
 
 include(CTest)
 if(BUILD_TESTING)

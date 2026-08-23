@@ -1,0 +1,142 @@
+Stage 2 BVH Acceleration Benchmark
+==================================
+
+Platform
+--------
+OS: Windows
+CPU: 11th Gen Intel(R) Core(TM) i7-11800H @ 2.30 GHz
+Cores: 8
+Logical processors: 16
+Toolchain: MSYS2 UCRT64
+Compiler: GCC 16.2.0
+Build: Release (NDEBUG)
+
+Methodology
+-----------
+Independent benchmark invocations: 3
+
+Each traversal invocation reports the median wall-clock time of 5 timed runs
+after one warm-up run.
+
+Each full-render invocation reports the median wall-clock time of 3 timed runs.
+
+The representative values below are the median values across the three
+independent benchmark invocations.
+
+PPM encoding and file I/O are excluded from the full-render timing.
+
+Workload
+--------
+Workload: deterministic triangulated height field
+Grid cells: 70x70
+Primitives: 9800 triangles
+Rays: 20000
+Traversal runs per invocation: 5
+Traversal statistic: median wall-clock time after one warm-up
+
+Verified hits: 11787
+Query checksum: 41323.446685869952
+
+BVH
+---
+BVH nodes: 7311
+BVH build-time median across invocations: 0.007980 s
+BVH build-time range: 0.007861 - 0.010745 s
+
+Intersection Traversal
+----------------------
+Linear traversal median: 1.974417 s
+Linear traversal range: 1.920546 - 2.003430 s
+
+BVH traversal median: 0.008068 s
+BVH traversal range: 0.007969 - 0.008260 s
+
+Traversal speedup median: 239.030617x
+Traversal speedup range: 238.039017x - 251.412401x
+
+Representative linear throughput: 10129.573452 rays/s
+Representative BVH throughput: 2478867.653256 rays/s
+
+Full Render Computation
+-----------------------
+Resolution: 96x54
+Samples per pixel: 1
+Maximum depth: 2
+Seed: 42
+Render runs per invocation: 3
+
+Linear render median: 0.695330 s
+Linear render range: 0.680571 - 0.701086 s
+
+BVH render median: 0.006319 s
+BVH render range: 0.006245 - 0.006334 s
+
+Render speedup median: 109.772256x
+Render speedup range: 108.980320x - 110.952333x
+
+Image checksum: 9632.395379865831
+Linear/BVH image equality: exact
+
+Raw Independent Invocations
+---------------------------
+
+Run 1
+~~~~~
+Intersection traversal:
+  Linear median: 1.920546 s
+  Linear rays/s: 10413.703100
+  BVH build: 0.007980 s
+  BVH median: 0.008068 s
+  BVH rays/s: 2478867.653256
+  Traversal speedup: 238.039017x
+
+Full render computation:
+  Linear median: 0.701086 s
+  BVH median: 0.006319 s
+  Render speedup: 110.952333x
+
+Run 2
+~~~~~
+Intersection traversal:
+  Linear median: 1.974417 s
+  Linear rays/s: 10129.573452
+  BVH build: 0.010745 s
+  BVH median: 0.008260 s
+  BVH rays/s: 2421278.192758
+  Traversal speedup: 239.030617x
+
+Full render computation:
+  Linear median: 0.695330 s
+  BVH median: 0.006334 s
+  Render speedup: 109.772256x
+
+Run 3
+~~~~~
+Intersection traversal:
+  Linear median: 2.003430 s
+  Linear rays/s: 9982.879362
+  BVH build: 0.007861 s
+  BVH median: 0.007969 s
+  BVH rays/s: 2509819.669457
+  Traversal speedup: 251.412401x
+
+Full render computation:
+  Linear median: 0.680571 s
+  BVH median: 0.006245 s
+  Render speedup: 108.980320x
+
+Correctness
+-----------
+All three independent invocations produced identical correctness indicators:
+
+  Verified hits: 11787
+  Query checksum: 41323.446685869952
+  Image checksum: 9632.395379865831
+  Linear/BVH image equality: exact
+
+Notes
+-----
+These measurements characterize this specific deterministic workload and
+hardware/software configuration. The reported speedups should not be
+interpreted as universal BVH speedups for other scenes, ray distributions,
+primitive counts, compilers, or hardware.
