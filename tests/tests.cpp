@@ -5,6 +5,7 @@
 #include <iostream>
 #include <limits>
 #include <memory>
+#include <sstream>
 #include <stdexcept>
 #include <string>
 #include <utility>
@@ -15,13 +16,19 @@
 #include "pathtracer/core/random.hpp"
 #include "pathtracer/core/ray.hpp"
 #include "pathtracer/core/vec3.hpp"
+#include "pathtracer/geometry/aabb.hpp"
+#include "pathtracer/geometry/accelerator.hpp"
+#include "pathtracer/geometry/bvh.hpp"
 #include "pathtracer/geometry/hittable_list.hpp"
 #include "pathtracer/geometry/sphere.hpp"
 #include "pathtracer/geometry/triangle.hpp"
+#include "pathtracer/geometry/triangle_mesh.hpp"
+#include "pathtracer/io/obj_loader.hpp"
 #include "pathtracer/materials/standard_materials.hpp"
 #include "pathtracer/rendering/camera.hpp"
 #include "pathtracer/rendering/color_pipeline.hpp"
 #include "pathtracer/rendering/renderer.hpp"
+#include "pathtracer/scenes/procedural_mesh.hpp"
 
 namespace test {
 
@@ -455,6 +462,375 @@ TEST(cli_rejects_non_positive_samples) {
 TEST(cli_rejects_non_finite_exposure) {
     const char* arguments[] = {"pathtracer", "--exposure", "nan"};
     EXPECT_THROW((void)pt::parse_cli(3, arguments), std::invalid_argument);
+}
+
+[[nodiscard]] std::shared_ptr<const pt::TriangleMeshData> parse_obj_text(
+    const std::string& text) {
+    std::istringstream input{text};
+    return pt::load_obj(input, "fixture.obj");
+}
+
+[[nodiscard]] pt::HittableList sphere_set(std::size_t count) {
+    pt::HittableList primitives;
+    const auto material = matte();
+    for (std::size_t index = 0; index < count; ++index) {
+        const double x = static_cast<double>(index) * 1.5 - 3.0;
+        primitives.add(std::make_unique<pt::Sphere>(pt::Point3{x, 0.0, -5.0}, 0.5,
+                                                    material));
+    }
+    return primitives;
+}
+
+TEST(aabb_straightforward_positive_direction_hit) {
+    const pt::Aabb box{{-1.0, -1.0, -1.0}, {1.0, 1.0, 1.0}};
+    EXPECT_TRUE(box.hit({{0.0, 0.0, -3.0}, {0.0, 0.0, 1.0}}, {0.0, 10.0}));
+}
+
+TEST(aabb_miss) {
+    const pt::Aabb box{{-1.0, -1.0, -1.0}, {1.0, 1.0, 1.0}};
+    EXPECT_FALSE(box.hit({{3.0, 0.0, -3.0}, {0.0, 0.0, 1.0}}, {0.0, 10.0}));
+}
+
+TEST(aabb_ray_starting_inside_hits) {
+    const pt::Aabb box{{-1.0, -1.0, -1.0}, {1.0, 1.0, 1.0}};
+    EXPECT_TRUE(box.hit({{0.0, 0.0, 0.0}, {1.0, 0.2, 0.0}}, {0.0, 10.0}));
+}
+
+TEST(aabb_negative_direction_hit) {
+    const pt::Aabb box{{-1.0, -1.0, -1.0}, {1.0, 1.0, 1.0}};
+    EXPECT_TRUE(box.hit({{0.0, 0.0, 3.0}, {0.0, 0.0, -1.0}}, {0.0, 10.0}));
+}
+
+TEST(aabb_parallel_ray_outside_slab_misses) {
+    const pt::Aabb box{{-1.0, -1.0, -1.0}, {1.0, 1.0, 1.0}};
+    EXPECT_FALSE(box.hit({{2.0, 0.0, -3.0}, {0.0, 0.0, 1.0}}, {0.0, 10.0}));
+}
+
+TEST(aabb_parallel_ray_inside_slab_hits) {
+    const pt::Aabb box{{-1.0, -1.0, -1.0}, {1.0, 1.0, 1.0}};
+    EXPECT_TRUE(box.hit({{0.5, 0.0, -3.0}, {0.0, 0.0, 1.0}}, {0.0, 10.0}));
+}
+
+TEST(aabb_boundary_contact_is_accepted) {
+    const pt::Aabb box{{-1.0, -1.0, -1.0}, {1.0, 1.0, 1.0}};
+    EXPECT_TRUE(box.hit({{1.0, 0.0, -3.0}, {0.0, 0.0, 1.0}}, {0.0, 10.0}));
+}
+
+TEST(aabb_respects_query_interval) {
+    const pt::Aabb box{{-1.0, -1.0, -1.0}, {1.0, 1.0, 1.0}};
+    const pt::Ray ray{{0.0, 0.0, -3.0}, {0.0, 0.0, 1.0}};
+    EXPECT_FALSE(box.hit(ray, {0.0, 1.5}));
+    EXPECT_TRUE(box.hit(ray, {2.0, 4.0}));
+}
+
+TEST(aabb_surrounding_box_contains_both_inputs) {
+    const pt::Aabb first{{-2.0, -1.0, 0.0}, {-1.0, 2.0, 1.0}};
+    const pt::Aabb second{{0.0, -3.0, -2.0}, {4.0, 1.0, 2.0}};
+    const pt::Aabb combined = pt::Aabb::surrounding(first, second);
+    EXPECT_TRUE(combined.contains(first.minimum()));
+    EXPECT_TRUE(combined.contains(first.maximum()));
+    EXPECT_TRUE(combined.contains(second.minimum()));
+    EXPECT_TRUE(combined.contains(second.maximum()));
+}
+
+TEST(aabb_centroid_and_extent) {
+    const pt::Aabb box{{-2.0, 1.0, 4.0}, {4.0, 5.0, 10.0}};
+    EXPECT_NEAR(box.centroid().x(), 1.0, tolerance);
+    EXPECT_NEAR(box.centroid().y(), 3.0, tolerance);
+    EXPECT_NEAR(box.extent().z(), 6.0, tolerance);
+}
+
+TEST(aabb_longest_axis_has_deterministic_ties) {
+    EXPECT_TRUE(pt::Aabb({0.0, 0.0, 0.0}, {4.0, 2.0, 3.0}).longest_axis() == 0U);
+    EXPECT_TRUE(pt::Aabb({0.0, 0.0, 0.0}, {1.0, 5.0, 2.0}).longest_axis() == 1U);
+    EXPECT_TRUE(pt::Aabb({0.0, 0.0, 0.0}, {1.0, 2.0, 6.0}).longest_axis() == 2U);
+}
+
+TEST(aabb_thin_box_is_valid_and_can_be_padded) {
+    const pt::Aabb thin{{0.0, 0.0, 0.0}, {1.0, 0.0, 1.0}};
+    EXPECT_TRUE(thin.valid());
+    const pt::Aabb padded = thin.padded(1.0e-4);
+    EXPECT_NEAR(padded.extent().y(), 1.0e-4, 1.0e-12);
+}
+
+TEST(sphere_bounding_box_contains_extreme_points) {
+    const pt::Sphere sphere{{1.0, 2.0, 3.0}, 2.0, matte()};
+    const pt::Aabb box = sphere.bounding_box();
+    EXPECT_TRUE(box.contains({-1.0, 2.0, 3.0}));
+    EXPECT_TRUE(box.contains({3.0, 2.0, 3.0}));
+    EXPECT_TRUE(box.contains({1.0, 0.0, 3.0}));
+    EXPECT_TRUE(box.contains({1.0, 4.0, 3.0}));
+}
+
+TEST(triangle_bounding_box_contains_vertices_and_has_thickness) {
+    const pt::Point3 first{-1.0, 0.0, -2.0};
+    const pt::Point3 second{2.0, 0.0, -2.0};
+    const pt::Point3 third{0.0, 3.0, -2.0};
+    const pt::Triangle triangle{first, second, third, matte()};
+    const pt::Aabb box = triangle.bounding_box();
+    EXPECT_TRUE(box.contains(first));
+    EXPECT_TRUE(box.contains(second));
+    EXPECT_TRUE(box.contains(third));
+    EXPECT_TRUE(box.extent().z() > 0.0);
+}
+
+TEST(empty_bvh_is_valid_and_always_misses) {
+    const pt::Bvh bvh{{}};
+    pt::HitRecord hit{};
+    EXPECT_TRUE(bvh.primitive_count() == 0U);
+    EXPECT_TRUE(bvh.node_count() == 0U);
+    EXPECT_FALSE(bvh.bounding_box().valid());
+    EXPECT_FALSE(bvh.hit({{0.0, 0.0, 0.0}, {0.0, 0.0, -1.0}}, {0.0, 10.0}, hit));
+}
+
+TEST(single_primitive_bvh_hits) {
+    const pt::HittableList primitives = sphere_set(1U);
+    const pt::Bvh bvh{primitives.objects()};
+    pt::HitRecord hit{};
+    EXPECT_TRUE(bvh.node_count() == 1U);
+    EXPECT_TRUE(bvh.hit({{-3.0, 0.0, 0.0}, {0.0, 0.0, -1.0}}, {0.0, 10.0}, hit));
+}
+
+TEST(two_primitive_bvh_returns_closest_hit) {
+    pt::HittableList primitives;
+    primitives.add(std::make_unique<pt::Sphere>(pt::Point3{0.0, 0.0, -5.0}, 1.0,
+                                                matte()));
+    primitives.add(std::make_unique<pt::Sphere>(pt::Point3{0.0, 0.0, -2.0}, 0.5,
+                                                matte()));
+    const pt::Bvh bvh{primitives.objects()};
+    pt::HitRecord hit{};
+    EXPECT_TRUE(bvh.hit({{0.0, 0.0, 0.0}, {0.0, 0.0, -1.0}}, {0.0, 100.0}, hit));
+    EXPECT_NEAR(hit.t, 1.5, tolerance);
+}
+
+TEST(multiple_primitive_bvh_misses_complete_scene) {
+    const pt::HittableList primitives = sphere_set(8U);
+    const pt::Bvh bvh{primitives.objects()};
+    pt::HitRecord hit{};
+    EXPECT_FALSE(bvh.hit({{0.0, 10.0, 0.0}, {0.0, 0.0, -1.0}}, {0.0, 100.0}, hit));
+}
+
+TEST(bvh_root_bounds_contain_every_primitive) {
+    const pt::HittableList primitives = sphere_set(9U);
+    const pt::Bvh bvh{primitives.objects()};
+    const pt::Aabb root = bvh.bounding_box();
+    for (const auto& primitive : primitives.objects()) {
+        EXPECT_TRUE(root.contains(primitive->bounding_box().minimum()));
+        EXPECT_TRUE(root.contains(primitive->bounding_box().maximum()));
+    }
+}
+
+TEST(bvh_build_is_deterministic) {
+    const pt::HittableList primitives = sphere_set(12U);
+    const pt::Bvh first{primitives.objects()};
+    const pt::Bvh second{primitives.objects()};
+    EXPECT_TRUE(first.node_count() == second.node_count());
+    EXPECT_TRUE(first.structure_hash() == second.structure_hash());
+}
+
+TEST(bvh_handles_degenerate_centroid_distribution) {
+    pt::HittableList primitives;
+    const auto material = matte();
+    for (std::size_t index = 0; index < 9U; ++index) {
+        primitives.add(std::make_unique<pt::Sphere>(
+            pt::Point3{0.0, 0.0, -4.0}, 0.2 + 0.03 * static_cast<double>(index),
+            material));
+    }
+    const pt::Bvh first{primitives.objects()};
+    const pt::Bvh second{primitives.objects()};
+    EXPECT_TRUE(first.primitive_count() == 9U);
+    EXPECT_TRUE(first.structure_hash() == second.structure_hash());
+}
+
+TEST(bvh_handles_repeated_split_coordinates) {
+    pt::HittableList primitives;
+    const auto material = matte();
+    for (std::size_t index = 0; index < 12U; ++index) {
+        const double x = index < 6U ? -1.0 : 1.0;
+        primitives.add(std::make_unique<pt::Sphere>(pt::Point3{x, 0.0, -5.0}, 0.2,
+                                                    material));
+    }
+    const pt::Bvh bvh{primitives.objects()};
+    EXPECT_TRUE(bvh.primitive_count() == 12U);
+    EXPECT_TRUE(bvh.node_count() > 1U);
+}
+
+TEST(linear_and_bvh_intersections_are_equivalent) {
+    const pt::HittableList primitives = sphere_set(7U);
+    const pt::HittableList linear{primitives};
+    const pt::Bvh bvh{primitives.objects()};
+    pt::RandomGenerator rng{12345};
+    for (int index = 0; index < 200; ++index) {
+        static_cast<void>(index);
+        const pt::Ray ray{{rng.uniform(-6.0, 6.0), rng.uniform(-1.5, 1.5), 2.0},
+                          {rng.uniform(-0.1, 0.1), rng.uniform(-0.1, 0.1), -1.0}};
+        pt::HitRecord linear_hit{};
+        pt::HitRecord bvh_hit{};
+        const bool linear_result = linear.hit(ray, {0.0, 100.0}, linear_hit);
+        const bool bvh_result = bvh.hit(ray, {0.0, 100.0}, bvh_hit);
+        EXPECT_TRUE(linear_result == bvh_result);
+        if (linear_result) {
+            EXPECT_NEAR(linear_hit.t, bvh_hit.t, 1.0e-12);
+            EXPECT_NEAR((linear_hit.point - bvh_hit.point).length(), 0.0, 1.0e-12);
+            EXPECT_NEAR((linear_hit.normal - bvh_hit.normal).length(), 0.0, 1.0e-12);
+            EXPECT_TRUE(linear_hit.front_face == bvh_hit.front_face);
+            EXPECT_TRUE(linear_hit.material == bvh_hit.material);
+        }
+    }
+}
+
+TEST(linear_and_bvh_small_renders_are_exactly_equal) {
+    const pt::HittableList primitives = sphere_set(6U);
+    const pt::Bvh bvh{primitives.objects()};
+    const pt::Camera camera{pt::CameraConfiguration{.image_width = 18,
+                                                    .aspect_ratio = 3.0 / 2.0,
+                                                    .position = {0.0, 1.0, 2.0},
+                                                    .target = {0.0, 0.0, -5.0}}};
+    const pt::Background background = pt::Background::solid({0.4, 0.5, 0.7});
+    const pt::RenderConfiguration configuration{
+        .samples_per_pixel = 2, .maximum_depth = 3, .seed = 42};
+    const pt::Image linear_image =
+        pt::render(camera, primitives, background, configuration);
+    const pt::Image bvh_image = pt::render(camera, bvh, background, configuration);
+    for (int y = 0; y < linear_image.height(); ++y) {
+        for (int x = 0; x < linear_image.width(); ++x) {
+            EXPECT_NEAR((linear_image.pixel(x, y) - bvh_image.pixel(x, y))
+                            .length_squared(),
+                        0.0, 0.0);
+        }
+    }
+}
+
+TEST(bvh_rejects_null_primitive) {
+    std::vector<pt::Bvh::Primitive> primitives{nullptr};
+    EXPECT_THROW((void)pt::Bvh(std::move(primitives)), std::invalid_argument);
+}
+
+TEST(obj_loads_vertices_and_triangle_face) {
+    const auto mesh = parse_obj_text("v 0 0 0\nv 1 0 0\nv 0 1 0\nf 1 2 3\n");
+    EXPECT_TRUE(mesh->positions().size() == 3U);
+    EXPECT_TRUE(mesh->triangles().size() == 1U);
+}
+
+TEST(obj_triangulates_quad_face) {
+    const auto mesh = parse_obj_text(
+        "v 0 0 0\nv 1 0 0\nv 1 1 0\nv 0 1 0\nf 1 2 3 4\n");
+    EXPECT_TRUE(mesh->triangles().size() == 2U);
+}
+
+TEST(obj_triangulates_polygon_as_fan) {
+    const auto mesh = parse_obj_text(
+        "v 0 0 0\nv 1 0 0\nv 1.5 1 0\nv 0.5 2 0\nv -0.5 1 0\n"
+        "f 1 2 3 4 5\n");
+    EXPECT_TRUE(mesh->triangles().size() == 3U);
+}
+
+TEST(obj_accepts_position_texture_face_syntax) {
+    const auto mesh = parse_obj_text(
+        "v 0 0 0\nv 1 0 0\nv 0 1 0\nvt 0 0\nf 1/1 2/1 3/1\n");
+    EXPECT_TRUE(mesh->texture_coordinates().size() == 1U);
+    EXPECT_TRUE(mesh->triangles()[0].vertices[0].texture_coordinate == 0U);
+}
+
+TEST(obj_accepts_position_normal_face_syntax) {
+    const auto mesh = parse_obj_text(
+        "v 0 0 0\nv 1 0 0\nv 0 1 0\nvn 0 0 1\nf 1//1 2//1 3//1\n");
+    EXPECT_TRUE(mesh->normals().size() == 1U);
+    EXPECT_TRUE(mesh->triangles()[0].vertices[1].normal == 0U);
+}
+
+TEST(obj_accepts_position_texture_normal_face_syntax) {
+    const auto mesh = parse_obj_text(
+        "v 0 0 0\nv 1 0 0\nv 0 1 0\nvt 0 0\nvn 0 0 1\n"
+        "f 1/1/1 2/1/1 3/1/1\n");
+    EXPECT_TRUE(mesh->triangles()[0].vertices[2].texture_coordinate == 0U);
+    EXPECT_TRUE(mesh->triangles()[0].vertices[2].normal == 0U);
+}
+
+TEST(obj_resolves_negative_relative_indices) {
+    const auto mesh = parse_obj_text("v 0 0 0\nv 1 0 0\nv 0 1 0\nf -3 -2 -1\n");
+    EXPECT_TRUE(mesh->triangles()[0].vertices[0].position == 0U);
+    EXPECT_TRUE(mesh->triangles()[0].vertices[2].position == 2U);
+}
+
+TEST(obj_ignores_comments_blank_lines_and_safe_metadata) {
+    const auto mesh = parse_obj_text(
+        "# comment\n\n o Test\ng Group\ns off\n"
+        "v 0 0 0 # position\nv 1 0 0\nv 0 1 0\nf 1 2 3\n");
+    EXPECT_TRUE(mesh->positions().size() == 3U);
+    EXPECT_TRUE(mesh->triangles().size() == 1U);
+}
+
+TEST(obj_rejects_malformed_vertex) {
+    EXPECT_THROW((void)parse_obj_text("v 0 1\n"), pt::ObjLoadError);
+}
+
+TEST(obj_rejects_malformed_face_index) {
+    EXPECT_THROW((void)parse_obj_text("v 0 0 0\nv 1 0 0\nv 0 1 0\nf one 2 3\n"),
+                 pt::ObjLoadError);
+}
+
+TEST(obj_rejects_index_zero) {
+    EXPECT_THROW((void)parse_obj_text("v 0 0 0\nv 1 0 0\nv 0 1 0\nf 0 2 3\n"),
+                 pt::ObjLoadError);
+}
+
+TEST(obj_rejects_out_of_range_index) {
+    EXPECT_THROW((void)parse_obj_text("v 0 0 0\nv 1 0 0\nv 0 1 0\nf 1 2 4\n"),
+                 pt::ObjLoadError);
+}
+
+TEST(obj_rejects_face_with_fewer_than_three_vertices) {
+    EXPECT_THROW((void)parse_obj_text("v 0 0 0\nv 1 0 0\nf 1 2\n"),
+                 pt::ObjLoadError);
+}
+
+TEST(obj_rejects_non_finite_coordinates) {
+    EXPECT_THROW((void)parse_obj_text("v nan 0 0\nv 1 0 0\nv 0 1 0\nf 1 2 3\n"),
+                 pt::ObjLoadError);
+}
+
+TEST(obj_rejects_material_library_statements) {
+    EXPECT_THROW((void)parse_obj_text("mtllib material.mtl\n"), pt::ObjLoadError);
+}
+
+TEST(obj_missing_file_reports_error) {
+    EXPECT_THROW((void)pt::load_obj_file("definitely-missing-pathtracer-fixture.obj"),
+                 pt::ObjLoadError);
+}
+
+TEST(mesh_triangles_share_immutable_mesh_data) {
+    const auto mesh = parse_obj_text(
+        "v 0 0 0\nv 1 0 0\nv 1 1 0\nv 0 1 0\nf 1 2 3 4\n");
+    const auto primitives = pt::instantiate_mesh(mesh, matte());
+    EXPECT_TRUE(primitives.size() == 2U);
+    const auto* first = dynamic_cast<const pt::MeshTriangle*>(primitives[0].get());
+    const auto* second = dynamic_cast<const pt::MeshTriangle*>(primitives[1].get());
+    EXPECT_TRUE(first != nullptr && second != nullptr);
+    EXPECT_TRUE(&first->mesh() == &second->mesh());
+}
+
+TEST(mesh_triangle_uses_geometric_normal_in_stage_two) {
+    const auto mesh = parse_obj_text(
+        "v 0 0 0\nv 1 0 0\nv 0 1 0\nvn 0 1 0\nf 1//1 2//1 3//1\n");
+    const auto primitives = pt::instantiate_mesh(mesh, matte());
+    pt::HitRecord hit{};
+    EXPECT_TRUE(primitives[0]->hit({{0.2, 0.2, 1.0}, {0.0, 0.0, -1.0}},
+                                   {0.0, 10.0}, hit));
+    EXPECT_NEAR(hit.normal.z(), 1.0, tolerance);
+    EXPECT_NEAR(hit.normal.y(), 0.0, tolerance);
+}
+
+TEST(procedural_height_field_has_expected_triangle_count) {
+    const auto mesh = pt::make_height_field_mesh(8U, 4.0);
+    EXPECT_TRUE(mesh->positions().size() == 81U);
+    EXPECT_TRUE(mesh->triangles().size() == 128U);
+}
+
+TEST(acceleration_mode_parser_accepts_modes_and_rejects_invalid_name) {
+    EXPECT_TRUE(pt::parse_acceleration_mode("linear") == pt::AccelerationMode::linear);
+    EXPECT_TRUE(pt::parse_acceleration_mode("bvh") == pt::AccelerationMode::bvh);
+    EXPECT_THROW((void)pt::parse_acceleration_mode("octree"), std::invalid_argument);
 }
 
 }  // namespace

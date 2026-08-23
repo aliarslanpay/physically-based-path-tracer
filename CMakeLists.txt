@@ -24,10 +24,9 @@ add_library(pathtracer_core
 )
 
 target_include_directories(pathtracer_core PUBLIC
-    $<BUILD_INTERFACE:${CMAKE_CURRENT_SOURCE_DIR}/include>
+        $<BUILD_INTERFACE:${CMAKE_CURRENT_SOURCE_DIR}/include>
 )
 target_compile_features(pathtracer_core PUBLIC cxx_std_20)
-
 target_compile_definitions(pathtracer_core PRIVATE
         PATHTRACER_ASSET_DIR="${CMAKE_CURRENT_SOURCE_DIR}/assets/models"
 )
@@ -40,12 +39,12 @@ function(pathtracer_enable_warnings target)
         endif()
     elseif(CMAKE_CXX_COMPILER_ID MATCHES "GNU|Clang")
         target_compile_options(${target} PRIVATE
-            -Wall
-            -Wextra
-            -Wpedantic
-            -Wconversion
-            -Wsign-conversion
-            -Wshadow
+                -Wall
+                -Wextra
+                -Wpedantic
+                -Wconversion
+                -Wsign-conversion
+                -Wshadow
         )
         if(PATHTRACER_WARNINGS_AS_ERRORS)
             target_compile_options(${target} PRIVATE -Werror)
@@ -73,14 +72,25 @@ if(BUILD_TESTING)
 
     add_test(NAME unit_tests COMMAND pathtracer_tests)
     add_test(
-        NAME deterministic_render_regression
-        COMMAND ${CMAKE_COMMAND}
+            NAME deterministic_render_regression
+            COMMAND ${CMAKE_COMMAND}
             -DPATHTRACER=$<TARGET_FILE:pathtracer>
             -DOUTPUT_DIR=${CMAKE_CURRENT_BINARY_DIR}/regression
             -P ${CMAKE_CURRENT_SOURCE_DIR}/tests/render_regression.cmake
     )
+    add_test(
+            NAME mesh_acceleration_equivalence
+            COMMAND ${CMAKE_COMMAND}
+            -DPATHTRACER=$<TARGET_FILE:pathtracer>
+            -DOUTPUT_DIR=${CMAKE_CURRENT_BINARY_DIR}/mesh-regression
+            -P ${CMAKE_CURRENT_SOURCE_DIR}/tests/mesh_acceleration_regression.cmake
+    )
     add_test(NAME cli_rejects_invalid_width COMMAND pathtracer --width 0)
+    add_test(NAME cli_rejects_invalid_accelerator COMMAND pathtracer --accel octree)
     set_tests_properties(cli_rejects_invalid_width PROPERTIES
-        WILL_FAIL TRUE
+            WILL_FAIL TRUE
+    )
+    set_tests_properties(cli_rejects_invalid_accelerator PROPERTIES
+            WILL_FAIL TRUE
     )
 endif()
