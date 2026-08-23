@@ -5,15 +5,16 @@ project(cpp_physically_based_path_tracer VERSION 1.0.0 LANGUAGES CXX)
 option(PATHTRACER_WARNINGS_AS_ERRORS "Treat compiler warnings as errors" OFF)
 
 add_library(pathtracer_core
-    src/camera.cpp
-    src/cli.cpp
-    src/color_pipeline.cpp
-    src/geometry.cpp
-    src/image.cpp
-    src/materials.cpp
-    src/ppm_writer.cpp
-    src/renderer.cpp
-    src/scenes.cpp
+        src/aabb.cpp
+        src/camera.cpp
+        src/cli.cpp
+        src/color_pipeline.cpp
+        src/geometry.cpp
+        src/image.cpp
+        src/materials.cpp
+        src/ppm_writer.cpp
+        src/renderer.cpp
+        src/scenes.cpp
 )
 
 target_include_directories(pathtracer_core PUBLIC

@@ -18,6 +18,8 @@ Sphere::Sphere(Point3 center, double radius, std::shared_ptr<const Material> mat
     if (!material_) {
         throw std::invalid_argument("Sphere requires a material");
     }
+    const Vec3 radius_vector{radius_, radius_, radius_};
+    bounding_box_ = Aabb{center_ - radius_vector, center_ + radius_vector};
 }
 
 bool Sphere::hit(const Ray& ray,
@@ -73,6 +75,15 @@ Triangle::Triangle(Point3 first,
         throw std::invalid_argument("Triangle requires a material");
     }
     outward_normal_ = area_vector.normalized();
+    const Point3 second_point = first_ + edge_one_;
+    const Point3 third_point = first_ + edge_two_;
+    const Point3 minimum{std::min({first_.x(), second_point.x(), third_point.x()}),
+                         std::min({first_.y(), second_point.y(), third_point.y()}),
+                         std::min({first_.z(), second_point.z(), third_point.z()})};
+    const Point3 maximum{std::max({first_.x(), second_point.x(), third_point.x()}),
+                         std::max({first_.y(), second_point.y(), third_point.y()}),
+                         std::max({first_.z(), second_point.z(), third_point.z()})};
+    bounding_box_ = Aabb{minimum, maximum}.padded(constants::minimum_bounding_box_extent);
 }
 
 bool Triangle::hit(const Ray& ray,
@@ -130,6 +141,22 @@ bool HittableList::hit(const Ray& ray,
         }
     }
     return hit_anything;
+}
+
+HittableList::HittableList(std::vector<Object> objects) : objects_{std::move(objects)} {
+    for (const auto& object : objects_) {
+        if (!object) {
+            throw std::invalid_argument("HittableList cannot contain null geometry");
+        }
+    }
+}
+
+Aabb HittableList::bounding_box() const noexcept {
+    Aabb bounds{};
+    for (const auto& object : objects_) {
+        bounds = Aabb::surrounding(bounds, object->bounding_box());
+    }
+    return bounds;
 }
 
 }  // namespace pt
