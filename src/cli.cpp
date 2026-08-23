@@ -51,6 +51,8 @@ CliOptions parse_cli(int argc, const char* const* argv) {
             options.show_help = true;
         } else if (option == "--scene") {
             options.scene = value_after(option, index, argc, argv);
+        } else if (option == "--accel") {
+            options.accelerator = value_after(option, index, argc, argv);
         } else if (option == "--width") {
             options.width = parse_integer<int>(value_after(option, index, argc, argv), option);
         } else if (option == "--samples") {
@@ -93,7 +95,9 @@ std::string usage(const std::string& executable_name) {
            executable_name +
            " [options]\n\n"
            "Options:\n"
-           "  --scene <materials|cornell|triangles>  Scene to render (default: materials)\n"
+           "  --scene <name>                         materials, cornell, triangles,\n"
+           "                                           mesh, or mesh-benchmark\n"
+           "  --accel <linear|bvh>                  Traversal mode (default: bvh)\n"
            "  --width <pixels>                       Image width override\n"
            "  --samples <count>                      Samples per pixel override\n"
            "  --depth <bounces>                      Maximum path depth override\n"

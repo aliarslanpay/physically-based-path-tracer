@@ -1,11 +1,19 @@
 #include "pathtracer/scenes/scene.hpp"
 
+#include <filesystem>
 #include <memory>
 #include <stdexcept>
 
 #include "pathtracer/geometry/sphere.hpp"
 #include "pathtracer/geometry/triangle.hpp"
+#include "pathtracer/geometry/triangle_mesh.hpp"
+#include "pathtracer/io/obj_loader.hpp"
 #include "pathtracer/materials/standard_materials.hpp"
+#include "pathtracer/scenes/procedural_mesh.hpp"
+
+#ifndef PATHTRACER_ASSET_DIR
+#define PATHTRACER_ASSET_DIR "assets/models"
+#endif
 
 namespace pt {
 namespace {
@@ -35,6 +43,14 @@ void add_quad(HittableList& world,
               const MaterialPtr& material) {
     add_triangle(world, first, second, third, material);
     add_triangle(world, first, third, fourth, material);
+}
+
+void add_mesh(HittableList& world,
+              const std::shared_ptr<const TriangleMeshData>& mesh,
+              const MaterialPtr& material) {
+    for (auto& primitive : instantiate_mesh(mesh, material)) {
+        world.add_shared(std::move(primitive));
+    }
 }
 
 [[nodiscard]] Scene material_showcase() {
@@ -148,6 +164,53 @@ void add_quad(HittableList& world,
     return scene;
 }
 
+[[nodiscard]] Scene mesh_showcase() {
+    Scene scene{};
+    scene.name = "mesh";
+    scene.camera = {.image_width = 480,
+                    .aspect_ratio = 16.0 / 9.0,
+                    .vertical_field_of_view_degrees = 35.0,
+                    .position = {4.8, 2.6, 6.3},
+                    .target = {0.0, 0.15, 0.0},
+                    .up = {0.0, 1.0, 0.0}};
+    scene.render = {.samples_per_pixel = 96, .maximum_depth = 12, .seed = 42};
+    scene.background = Background::vertical_gradient({0.025, 0.035, 0.065},
+                                                     {0.22, 0.34, 0.56});
+    scene.exposure = 1.15;
+    scene.default_output = "output/mesh.ppm";
+
+    const auto ground = std::make_shared<Lambertian>(Color{0.48, 0.51, 0.56});
+    const auto mesh_material = std::make_shared<Metal>(Color{0.18, 0.62, 0.88}, 0.16);
+    const auto light = std::make_shared<Emissive>(Color{3.8, 3.4, 2.8}, true);
+    const auto mesh = load_obj_file(
+        std::filesystem::path{PATHTRACER_ASSET_DIR} / "faceted_gem.obj");
+
+    add_sphere(scene.world, {0.0, -1001.35, 0.0}, 1000.0, ground);
+    add_mesh(scene.world, mesh, mesh_material);
+    add_sphere(scene.world, {-2.4, 1.90, -0.7}, 0.55, light);
+    return scene;
+}
+
+[[nodiscard]] Scene mesh_benchmark_scene() {
+    Scene scene{};
+    scene.name = "mesh-benchmark";
+    scene.camera = {.image_width = 320,
+                    .aspect_ratio = 16.0 / 9.0,
+                    .vertical_field_of_view_degrees = 42.0,
+                    .position = {5.8, 5.0, 7.3},
+                    .target = {0.0, 0.0, 0.0},
+                    .up = {0.0, 1.0, 0.0}};
+    scene.render = {.samples_per_pixel = 4, .maximum_depth = 4, .seed = 42};
+    scene.background = Background::vertical_gradient({0.12, 0.17, 0.24},
+                                                     {0.48, 0.62, 0.82});
+    scene.exposure = 1.0;
+    scene.default_output = "output/mesh-benchmark.ppm";
+
+    const auto material = std::make_shared<Lambertian>(Color{0.32, 0.62, 0.28});
+    add_mesh(scene.world, make_height_field_mesh(45U, 8.0), material);
+    return scene;
+}
+
 }  // namespace
 
 Scene make_scene(std::string_view name) {
@@ -160,8 +223,15 @@ Scene make_scene(std::string_view name) {
     if (name == "triangles") {
         return triangle_gallery();
     }
+    if (name == "mesh") {
+        return mesh_showcase();
+    }
+    if (name == "mesh-benchmark") {
+        return mesh_benchmark_scene();
+    }
     throw std::invalid_argument("Unknown scene '" + std::string{name} +
-                                "'. Available scenes: materials, cornell, triangles");
+                                "'. Available scenes: materials, cornell, triangles, mesh, "
+                                "mesh-benchmark");
 }
 
 }  // namespace pt

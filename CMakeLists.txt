@@ -14,15 +14,22 @@ add_library(pathtracer_core
         src/geometry.cpp
         src/image.cpp
         src/materials.cpp
+        src/obj_loader.cpp
         src/ppm_writer.cpp
+        src/procedural_mesh.cpp
         src/renderer.cpp
         src/scenes.cpp
+        src/triangle_mesh.cpp
 )
 
 target_include_directories(pathtracer_core PUBLIC
     $<BUILD_INTERFACE:${CMAKE_CURRENT_SOURCE_DIR}/include>
 )
 target_compile_features(pathtracer_core PUBLIC cxx_std_20)
+
+target_compile_definitions(pathtracer_core PRIVATE
+        PATHTRACER_ASSET_DIR="${CMAKE_CURRENT_SOURCE_DIR}/assets/models"
+)
 
 function(pathtracer_enable_warnings target)
     if(MSVC)

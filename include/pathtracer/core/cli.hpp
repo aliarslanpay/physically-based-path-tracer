@@ -8,6 +8,7 @@ namespace pt {
 
 struct CliOptions {
     std::string scene{"materials"};
+    std::string accelerator{"bvh"};
     std::optional<int> width;
     std::optional<int> samples;
     std::optional<int> depth;

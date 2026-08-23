@@ -24,3 +24,6 @@
 *.so
 *.dll
 *.exe
+
+# Keep OBJ model assets
+!/assets/models/*.obj
