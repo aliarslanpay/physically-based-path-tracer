@@ -8,6 +8,7 @@
 !/output/materials.ppm
 !/output/cornell.ppm
 !/output/triangles.ppm
+!/output/mesh.ppm
 
 # Editor and platform files
 .vscode/
