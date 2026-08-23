@@ -6,6 +6,8 @@ option(PATHTRACER_WARNINGS_AS_ERRORS "Treat compiler warnings as errors" OFF)
 
 add_library(pathtracer_core
         src/aabb.cpp
+        src/accelerator.cpp
+        src/bvh.cpp
         src/camera.cpp
         src/cli.cpp
         src/color_pipeline.cpp
