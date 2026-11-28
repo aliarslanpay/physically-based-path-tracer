@@ -1,5 +1,7 @@
 # Physically Based Path Tracer in Modern C++
 
+[![CI](https://github.com/aliarslanpay/physically-based-path-tracer/actions/workflows/ci.yml/badge.svg)](https://github.com/aliarslanpay/physically-based-path-tracer/actions/workflows/ci.yml)
+
 A compact, single-threaded CPU renderer built around a tested Monte Carlo path-tracing core. The project now ingests indexed triangle meshes from OBJ files and can traverse the same immutable primitive set through either a brute-force linear accelerator or a deterministic bounding volume hierarchy (BVH).
 
 The implementation focuses on geometry representation, computational robustness, reproducibility, and measured algorithmic improvement. It deliberately does not mix the BVH results with multithreading, GPU acceleration, advanced microfacet materials, or importance-sampled lighting.
