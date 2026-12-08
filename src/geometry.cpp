@@ -9,6 +9,31 @@
 #include "pathtracer/materials/material.hpp"
 
 namespace pt {
+namespace {
+
+[[nodiscard]] double difference_of_products(double a, double b, double c, double d) noexcept {
+    const double cd = c * d;
+    return std::fma(a, b, -cd) + std::fma(-c, d, cd);
+}
+
+[[nodiscard]] double sphere_constant(const Vec3& offset, double radius) noexcept {
+    // |offset|^2 - radius^2 with compensated products and sums.
+    const double radius_squared = radius * radius;
+    double sum = -radius_squared;
+    double error = -std::fma(radius, radius, -radius_squared);
+    for (std::size_t axis = 0; axis < 3U; ++axis) {
+        const double component = offset[axis];
+        const double square = component * component;
+        const double next = sum + square;
+        const double residual = std::abs(sum) >= square ? (sum - next) + square
+                                                        : (square - next) + sum;
+        error += residual + std::fma(component, component, -square);
+        sum = next;
+    }
+    return sum + error;
+}
+
+}  // namespace
 
 Sphere::Sphere(Point3 center, double radius, std::shared_ptr<const Material> material)
     : center_{center}, radius_{radius}, material_{std::move(material)} {
@@ -31,21 +56,49 @@ bool Sphere::hit(const Ray& ray,
         return false;
     }
 
-    const Vec3 center_to_origin = center_ - ray.origin();
-    const double half_b = dot(ray.direction(), center_to_origin);
-    const double c = center_to_origin.length_squared() - radius_ * radius_;
-    const double discriminant = half_b * half_b - a * c;
+    const Vec3 offset = center_ - ray.origin();
+    const Vec3& direction = ray.direction();
+    const double half_b = dot(direction, offset);
+    const double distance_squared = offset.length_squared();
+    const double radius_squared = radius_ * radius_;
+    const double coefficient_scale = distance_squared + radius_squared;
+    double constant = distance_squared - radius_squared;
+    double discriminant = half_b * half_b - a * constant;
+    // Recompute a difference once it has cancelled roughly 8 bits.
+    constexpr double cancellation_threshold = 1.0 / 256.0;
+    if (!(std::abs(discriminant) > cancellation_threshold * (a * coefficient_scale))) {
+        // |d x offset|^2 = a * |offset|^2 - half_b^2, so the large terms never appear.
+        const Vec3 cross_offset{
+            difference_of_products(direction.y(), offset.z(), direction.z(), offset.y()),
+            difference_of_products(direction.z(), offset.x(), direction.x(), offset.z()),
+            difference_of_products(direction.x(), offset.y(), direction.y(), offset.x())};
+        discriminant = a * radius_squared - cross_offset.length_squared();
+    }
     if (!std::isfinite(discriminant) || discriminant < 0.0) {
         return false;
     }
 
-    const double square_root = std::sqrt(std::max(0.0, discriminant));
-    double root = (half_b - square_root) / a;
-    if (!ray_t.surrounds(root)) {
-        root = (half_b + square_root) / a;
-        if (!ray_t.surrounds(root)) {
-            return false;
+    const double square_root = std::sqrt(discriminant);
+    double near = (half_b - square_root) / a;
+    double far = (half_b + square_root) / a;
+    const double absolute_half_b = std::abs(half_b);
+    if (absolute_half_b > 0.5 * square_root && square_root > 0.5 * absolute_half_b) {
+        // half_b and square_root cancel in the smaller root, so take it from
+        // near * far = constant / a instead.
+        const double large_numerator = half_b + std::copysign(square_root, half_b);
+        if (std::abs(constant) <= cancellation_threshold * coefficient_scale) {
+            constant = sphere_constant(offset, radius_);
         }
+        const double small_root = constant / large_numerator;
+        if (half_b > 0.0) {
+            near = small_root;
+        } else {
+            far = small_root;
+        }
+    }
+    const double root = ray_t.surrounds(near) ? near : far;
+    if (!ray_t.surrounds(root)) {
+        return false;
     }
 
     record.t = root;

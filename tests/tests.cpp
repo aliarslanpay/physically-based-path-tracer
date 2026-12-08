@@ -701,6 +701,44 @@ TEST(linear_and_bvh_small_renders_are_exactly_equal) {
     }
 }
 
+TEST(distant_sphere_returns_analytic_near_and_far_roots) {
+    const pt::HittableList linear{{std::make_shared<pt::Sphere>(pt::Point3{0.5, 0, 1.0e9},
+                                                              1.0, matte())}};
+    const pt::Bvh bvh{linear.objects()};
+    for (double dz : {1.0, 2.0}) {
+        const pt::Ray ray{{0, 0, 0}, {0, 0, dz}};
+        for (const pt::Hittable* world : {static_cast<const pt::Hittable*>(&linear),
+                                          static_cast<const pt::Hittable*>(&bvh)}) {
+            pt::HitRecord record{};
+            EXPECT_TRUE(world->hit(ray, {0.0, 2.0e9}, record));
+            EXPECT_NEAR(record.t, (1.0e9 - std::sqrt(0.75)) / dz, 2.0e-7 / dz);
+            EXPECT_TRUE(record.front_face);
+            EXPECT_TRUE(world->hit(ray, {1.0e9 / dz, 2.0e9}, record));
+            EXPECT_NEAR(record.t, (1.0e9 + std::sqrt(0.75)) / dz, 2.0e-7 / dz);
+            EXPECT_FALSE(record.front_face);
+        }
+    }
+}
+
+TEST(distant_sphere_near_miss_stays_a_miss) {
+    const pt::HittableList linear{{std::make_shared<pt::Sphere>(pt::Point3{1.001, 0, 1.0e9},
+                                                              1.0, matte())}};
+    const pt::Bvh bvh{linear.objects()};
+    const pt::Ray ray{{0, 0, 0}, {0, 0, 1}};
+    pt::HitRecord record{};
+    EXPECT_FALSE(linear.hit(ray, {0.0, 2.0e9}, record));
+    EXPECT_FALSE(bvh.hit(ray, {0.0, 2.0e9}, record));
+}
+
+TEST(sphere_preserves_tiny_positive_root_near_surface) {
+    const pt::Sphere sphere{{0, 0, 0}, 1.0, matte()};
+    const double y = std::ldexp(1.0, -30);
+    const double root = y * y / (1.0 + std::sqrt(1.0 - y * y));
+    pt::HitRecord record{};
+    EXPECT_TRUE(sphere.hit({{1.0, y, 0.0}, {-1.0, 0.0, 0.0}}, {0.0, 1.0}, record));
+    EXPECT_NEAR(record.t, root, root * 1.0e-12);
+}
+
 TEST(bvh_rejects_null_primitive) {
     std::vector<pt::Bvh::Primitive> primitives{nullptr};
     EXPECT_THROW((void)pt::Bvh(std::move(primitives)), std::invalid_argument);
