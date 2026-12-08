@@ -37,7 +37,7 @@ The mesh model in [`assets/models/faceted_gem.obj`](assets/models/faceted_gem.ob
 - Deterministic median-split BVH construction and nearest-hit traversal pruning
 - Runtime-selectable `linear` and `bvh` traversal over the same primitive objects
 - Linear accumulation, exposure, Reinhard tone mapping, sRGB transfer, and 8-bit PPM output
-- 92 internal automated test cases plus executable-level render regressions
+- 104 internal automated test cases plus executable-level render regressions
 - Dedicated Release-mode acceleration benchmark with correctness checks
 
 ## Architecture
@@ -82,12 +82,12 @@ Explicit light sampling and multiple importance sampling are outside the current
 
 `Sphere`, `Triangle`, `MeshTriangle`, `HittableList`, and `Bvh` all provide finite bounding boxes through the `Hittable` contract.
 
-- Sphere bounds are the exact center ± radius cube.
-- Standalone and mesh triangles use vertex extrema, then pad only axes thinner than the named minimum box extent.
+- Sphere bounds are the center ± radius cube, widened by a few ulps to cover rounding in the intersection test.
+- Standalone and mesh triangles expand vertex extrema to cover the barycentric tolerance and the minimum box extent.
 - Empty lists/BVHs return an invalid empty bound rather than fabricated finite geometry.
 - Box union, centroid, extent, longest axis, surface area, containment, and slab intersection are independent testable operations.
 
-The slab test explicitly handles zero and near-zero ray directions. A parallel ray must already lie inside that axis slab; the implementation never relies on division by zero or accidental infinities. Boundary contact is accepted and the query interval is narrowed axis by axis.
+The slab test treats an axis as parallel only when its direction component is exactly zero. A parallel ray must already lie inside that slab. Slab intervals include boundary contact and allow for rounding in the entry and exit parameters.
 
 ## BVH
 
@@ -101,7 +101,7 @@ The BVH uses a flat node array with recursive construction and traversal:
 
 All-equal centroids are valid: original indices provide a deterministic median partition. A reproducible structure hash is exposed for tests.
 
-Traversal first rejects the node AABB. Internal nodes visit the spatially nearer child first according to ray direction, then narrow the second child's maximum `t` to the closest hit already found. Leaves retain the same strict nearest-hit interval semantics as linear traversal.
+Traversal first tests the node AABB. Internal nodes order children by the sign of the ray direction on the split axis and use the closest hit so far to prune later visits. Both accelerators return the smallest finite `t` strictly inside the caller's interval. At equal `t`, the primitive that occurs first in the original list wins.
 
 ## OBJ Support
 
@@ -139,7 +139,8 @@ Numerical policy remains centralized in [`constants.hpp`](include/pathtracer/cor
 - zero and non-finite directions are rejected before normalization-sensitive operations;
 - nearly parallel triangle rays use a scale-aware determinant threshold;
 - zero-area geometry and non-finite OBJ coordinates fail during load/construction;
-- triangle bounds are padded to a named minimum extent without shrinking any axis;
+- triangle bounds cover the barycentric edge tolerance and retain the minimum thickness;
+- the sphere discriminant switches to a cross-product form when the usual one would cancel, and a small root is recovered from the product of the roots;
 - AABB slab tests explicitly handle parallel rays;
 - non-finite or negative color channels are sanitized before encoding.
 
@@ -215,11 +216,12 @@ Use `./build-release/pathtracer --help` for all options. Unknown scenes, acceler
 ctest --test-dir build --output-on-failure
 ```
 
-The internal test executable contains **92 focused cases**:
+The internal test executable contains **104 focused cases**:
 
 - the original 47 Stage 1 math, geometry, material, renderer, color, RNG, camera, and CLI cases;
 - AABB hits, misses, inside rays, negative directions, parallel slabs, boundaries, interval clipping, union, centroids, axes, and geometry containment;
 - empty/single/multiple BVHs, closest hit, root bounds, deterministic hashes, degenerate/equal centroid keys, and linear equivalence;
+- linear/BVH agreement on grazing, edge, and equal-`t` hits, and sphere roots for distant or near-surface origins;
 - OBJ triangles, quads, polygons, four face syntaxes, negative indices, metadata, malformed input, invalid ranges, unsupported materials, and missing files;
 - shared mesh ownership, geometric-normal policy, procedural mesh counts, and exact linear/BVH render equality.
 
@@ -242,6 +244,8 @@ Run it from a Release build:
 ```
 
 A smaller smoke workload is available as `./build-release/pathtracer_benchmark --quick`.
+
+Run `./build-release/pathtracer_bvh_workloads` for focused traversal comparisons on small sphere scenes, overlapping bounds, and several ray distributions. It checks each ray against linear traversal before timing and reports batch medians and primitive calls per ray as CSV.
 
 Measured environment:
 
