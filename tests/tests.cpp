@@ -12,6 +12,7 @@
 #include <vector>
 
 #include "pathtracer/core/cli.hpp"
+#include "pathtracer/core/constants.hpp"
 #include "pathtracer/core/interval.hpp"
 #include "pathtracer/core/random.hpp"
 #include "pathtracer/core/ray.hpp"
@@ -699,6 +700,98 @@ TEST(linear_and_bvh_small_renders_are_exactly_equal) {
                         0.0, 0.0);
         }
     }
+}
+
+TEST(aabb_nonzero_directions_enter_slabs) {
+    const pt::Aabb box{{0.0, 0.0, 0.0}, {1.0, 1.0, 1.0}};
+    const pt::Ray ray{{-1.0e-13, 0.25, -1.0}, {5.0e-13, 0.0, 1.0}};
+    EXPECT_TRUE(box.hit(ray, {0.0, 2.0}));
+    EXPECT_FALSE(box.hit(ray, {0.0, 0.1}));
+    EXPECT_FALSE(box.hit({ray.origin(), {-0.0, 0.0, 1.0}}, {0.0, 2.0}));
+    const double tiny = std::numeric_limits<double>::denorm_min();
+    EXPECT_TRUE(box.hit({{-tiny, 0.25, 0.25}, {tiny, 0.0, 0.0}}, {0.0, 2.0}));
+}
+
+TEST(aabb_rounding_preserves_corner_contact) {
+    // At t = 3, x is exactly the lower x bound and y exactly the upper y bound.
+    // Rounding x's subtraction before the division can move its entry past 3.
+    const pt::Aabb box{{0.30000000000000004, 0.0, 0.0}, {1.0, 3.0, 1.0}};
+    const pt::Ray ray{{std::ldexp(1.0, -55), 0.0, 0.5}, {0.1, 1.0, 0.0}};
+    EXPECT_TRUE(box.hit(ray, {0.0, 3.0}));
+}
+
+TEST(bvh_keeps_triangle_hit_with_tiny_transverse_direction) {
+    pt::HittableList linear;
+    linear.add(std::make_unique<pt::Triangle>(pt::Point3{0, 0, 1}, pt::Point3{1, 0, 1},
+                                             pt::Point3{0, 1, 1}, matte()));
+    const pt::Bvh bvh{linear.objects()};
+    const pt::Ray ray{{-1.0e-13, 0.25, 0.0}, {5.0e-13, 0.0, 1.0}};
+    pt::HitRecord reference{}, accelerated{};
+    EXPECT_TRUE(linear.hit(ray, {0.0, 2.0}, reference));
+    EXPECT_TRUE(bvh.hit(ray, {0.0, 2.0}, accelerated));
+    EXPECT_NEAR(accelerated.t, reference.t, 0.0);
+    EXPECT_NEAR(accelerated.t, 1.0, 0.0);
+}
+
+TEST(triangle_bounds_include_barycentric_tolerance_at_each_scale) {
+    constexpr double epsilon = pt::constants::triangle_barycentric_epsilon;
+    for (double size : {0.01, 1.0, 1.0e6}) {
+        std::istringstream obj{"v 0 0 1\nv " + std::to_string(size) +
+                               " 0 1\nv 0 " + std::to_string(size) + " 1\nf 1 2 3\n"};
+        const auto mesh = pt::load_obj(obj, "tolerant-edges.obj");
+        const auto material = matte();
+        const auto standalone = std::make_shared<pt::Triangle>(
+            pt::Point3{0, 0, 1}, pt::Point3{size, 0, 1}, pt::Point3{0, size, 1}, material);
+        const auto indexed = std::make_shared<pt::MeshTriangle>(mesh, 0U, material);
+        for (const pt::HittableList::Object& primitive :
+             std::vector<pt::HittableList::Object>{standalone, indexed}) {
+            const pt::HittableList linear{{primitive}};
+            const pt::Bvh bvh{linear.objects()};
+            const pt::Point3 origins[]{{-0.5 * epsilon * size, 0.25 * size, 0.0},
+                                       {0.25 * size, -0.5 * epsilon * size, 0.0},
+                                       {-0.75 * epsilon * size,
+                                        (1.0 + 1.5 * epsilon) * size, 0.0}};
+            for (const auto& origin : origins) {
+                const pt::Ray ray{origin, {0, 0, 1}};
+                pt::HitRecord reference{}, accelerated{};
+                EXPECT_TRUE(linear.hit(ray, {0.0, 2.0}, reference));
+                EXPECT_TRUE(primitive->bounding_box().hit(ray, {reference.t, reference.t}));
+                EXPECT_TRUE(bvh.hit(ray, {0.0, 2.0}, accelerated));
+                EXPECT_NEAR(accelerated.t, reference.t, 0.0);
+            }
+            pt::HitRecord miss{};
+            const pt::Ray outside{{-2.0 * epsilon * size, 0.25 * size, 0.0}, {0, 0, 1}};
+            EXPECT_FALSE(linear.hit(outside, {0.0, 2.0}, miss));
+            EXPECT_FALSE(bvh.hit(outside, {0.0, 2.0}, miss));
+        }
+    }
+}
+
+TEST(bvh_keeps_edge_hit_when_tolerance_is_below_one_ulp) {
+    // At x = 1000 the barycentric slack of a 0.01-wide triangle rounds away.
+    pt::HittableList linear;
+    linear.add(std::make_unique<pt::Triangle>(pt::Point3{1000, 0, 1}, pt::Point3{1000.01, 0, 1},
+                                             pt::Point3{1000, 0.01, 1}, matte()));
+    const pt::Bvh bvh{linear.objects()};
+    const pt::Ray ray{{1000, 0.0025, 0}, {-5.0e-15, 0, 1}};
+    pt::HitRecord reference{}, accelerated{};
+    EXPECT_TRUE(linear.hit(ray, {0.0, 2.0}, reference));
+    EXPECT_TRUE(bvh.hit(ray, {0.0, 2.0}, accelerated));
+    EXPECT_NEAR(accelerated.t, reference.t, 0.0);
+}
+
+TEST(bvh_keeps_rays_grazing_a_sphere) {
+    // The ray is one rounding step outside center + radius, but hit() still accepts it.
+    const double center = -3.3127592245676087;
+    const double radius = 2.034197723297428;
+    const pt::HittableList linear{{std::make_shared<pt::Sphere>(pt::Point3{center, 0, 0},
+                                                              radius, matte())}};
+    const pt::Bvh bvh{linear.objects()};
+    const pt::Ray ray{{-1.2785615012701805, 0, -10}, {0, 0, 1}};
+    pt::HitRecord reference{}, accelerated{};
+    EXPECT_TRUE(linear.hit(ray, {0.0, 100.0}, reference));
+    EXPECT_TRUE(bvh.hit(ray, {0.0, 100.0}, accelerated));
+    EXPECT_NEAR(accelerated.t, reference.t, 0.0);
 }
 
 TEST(distant_sphere_returns_analytic_near_and_far_roots) {

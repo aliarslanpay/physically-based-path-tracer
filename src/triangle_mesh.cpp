@@ -1,28 +1,13 @@
 #include "pathtracer/geometry/triangle_mesh.hpp"
 
-#include <algorithm>
 #include <cmath>
 #include <stdexcept>
 
 #include "pathtracer/core/constants.hpp"
 #include "pathtracer/materials/material.hpp"
+#include "bounds.hpp"
 
 namespace pt {
-namespace {
-
-[[nodiscard]] Aabb triangle_bounds(const Point3& first,
-                                   const Point3& second,
-                                   const Point3& third) {
-    const Point3 minimum{std::min({first.x(), second.x(), third.x()}),
-                         std::min({first.y(), second.y(), third.y()}),
-                         std::min({first.z(), second.z(), third.z()})};
-    const Point3 maximum{std::max({first.x(), second.x(), third.x()}),
-                         std::max({first.y(), second.y(), third.y()}),
-                         std::max({first.z(), second.z(), third.z()})};
-    return Aabb{minimum, maximum}.padded(constants::minimum_bounding_box_extent);
-}
-
-}  // namespace
 
 TriangleMeshData::TriangleMeshData(std::vector<Point3> positions,
                                    std::vector<Vec3> texture_coordinates,
@@ -71,7 +56,7 @@ TriangleMeshData::TriangleMeshData(std::vector<Point3> positions,
             throw std::invalid_argument("Triangle mesh contains a degenerate triangle");
         }
     }
-    bounding_box_ = mesh_bounds.padded(constants::minimum_bounding_box_extent);
+    bounding_box_ = detail::pad_triangle_bounds(mesh_bounds);
 }
 
 MeshTriangle::MeshTriangle(std::shared_ptr<const TriangleMeshData> mesh,
@@ -92,7 +77,7 @@ MeshTriangle::MeshTriangle(std::shared_ptr<const TriangleMeshData> mesh,
     edge_one_ = second - first_;
     edge_two_ = third - first_;
     outward_normal_ = cross(edge_one_, edge_two_).normalized();
-    bounding_box_ = triangle_bounds(first_, second, third);
+    bounding_box_ = detail::triangle_bounds(first_, second, third);
 }
 
 bool MeshTriangle::hit(const Ray& ray,

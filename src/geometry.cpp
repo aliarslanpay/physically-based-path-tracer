@@ -3,10 +3,12 @@
 #include "pathtracer/geometry/triangle.hpp"
 
 #include <cmath>
+#include <limits>
 #include <stdexcept>
 
 #include "pathtracer/core/constants.hpp"
 #include "pathtracer/materials/material.hpp"
+#include "bounds.hpp"
 
 namespace pt {
 namespace {
@@ -43,8 +45,10 @@ Sphere::Sphere(Point3 center, double radius, std::shared_ptr<const Material> mat
     if (!material_) {
         throw std::invalid_argument("Sphere requires a material");
     }
-    const Vec3 radius_vector{radius_, radius_, radius_};
-    bounding_box_ = Aabb{center_ - radius_vector, center_ + radius_vector};
+    // Rounding in hit() can accept rays a few ulps outside center +/- radius.
+    const double reach = radius_ * (1.0 + 8.0 * std::numeric_limits<double>::epsilon());
+    const Vec3 reach_vector{reach, reach, reach};
+    bounding_box_ = detail::round_outward(center_ - reach_vector, center_ + reach_vector);
 }
 
 bool Sphere::hit(const Ray& ray,
@@ -128,15 +132,7 @@ Triangle::Triangle(Point3 first,
         throw std::invalid_argument("Triangle requires a material");
     }
     outward_normal_ = area_vector.normalized();
-    const Point3 second_point = first_ + edge_one_;
-    const Point3 third_point = first_ + edge_two_;
-    const Point3 minimum{std::min({first_.x(), second_point.x(), third_point.x()}),
-                         std::min({first_.y(), second_point.y(), third_point.y()}),
-                         std::min({first_.z(), second_point.z(), third_point.z()})};
-    const Point3 maximum{std::max({first_.x(), second_point.x(), third_point.x()}),
-                         std::max({first_.y(), second_point.y(), third_point.y()}),
-                         std::max({first_.z(), second_point.z(), third_point.z()})};
-    bounding_box_ = Aabb{minimum, maximum}.padded(constants::minimum_bounding_box_extent);
+    bounding_box_ = detail::triangle_bounds(first, second, third);
 }
 
 bool Triangle::hit(const Ray& ray,

@@ -28,6 +28,15 @@ public:
     [[nodiscard]] static Aabb surrounding(const Aabb& first, const Aabb& second);
 
 private:
+    struct RaySlabs {
+        explicit RaySlabs(const Ray& ray) noexcept;
+
+        const Ray& ray;
+        Vec3 reciprocal{};
+    };
+
+    [[nodiscard]] bool hit_slabs(const RaySlabs& slabs, Interval ray_t) const noexcept;
+
     Interval axes_[3]{};
 };
 
