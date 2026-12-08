@@ -2,6 +2,7 @@
 
 #include <algorithm>
 #include <bit>
+#include <cmath>
 #include <limits>
 #include <span>
 #include <stdexcept>
@@ -39,6 +40,15 @@ struct Bvh::Node {
     std::size_t split_axis{0U};
 
     [[nodiscard]] bool is_leaf() const noexcept { return primitive_count > 0U; }
+};
+
+struct Bvh::Traversal {
+    Aabb::RaySlabs slabs;
+    Interval interval;
+    HitRecord& record;
+    double closest{interval.maximum()};
+    double tie_upper{interval.maximum()};
+    std::size_t source_index{invalid_node};
 };
 
 Bvh::~Bvh() = default;
@@ -119,31 +129,39 @@ std::size_t Bvh::build_range(std::vector<BuildEntry>& entries,
 bool Bvh::hit(const Ray& ray,
               const Interval& ray_t,
               HitRecord& record) const noexcept {
-    return !nodes_.empty() && hit_node(0U, ray, ray_t, record);
-}
-
-bool Bvh::hit_node(std::size_t node_index,
-                   const Ray& ray,
-                   const Interval& ray_t,
-                   HitRecord& record) const noexcept {
-    const Node& node = nodes_[node_index];
-    if (!node.bounds.hit(ray, ray_t)) {
+    if (nodes_.empty() || !ray.origin().is_finite() || !ray.direction().is_finite() ||
+        !(ray_t.minimum() < ray_t.maximum())) {
         return false;
     }
+    Traversal traversal{Aabb::RaySlabs{ray}, ray_t, record};
+    hit_node(0U, traversal);
+    return traversal.source_index != invalid_node;
+}
 
+void Bvh::hit_node(std::size_t node_index, Traversal& traversal) const noexcept {
+    const Node& node = nodes_[node_index];
+    const double minimum = traversal.interval.minimum();
+    if (!node.bounds.hit_slabs(traversal.slabs, {minimum, traversal.closest})) {
+        return;
+    }
+
+    const Ray& ray = traversal.slabs.ray;
     if (node.is_leaf()) {
-        bool hit_anything = false;
-        double closest = ray_t.maximum();
         HitRecord candidate{};
         const std::size_t end = node.first_primitive + node.primitive_count;
         for (std::size_t index = node.first_primitive; index < end; ++index) {
-            if (primitives_[index]->hit(ray, {ray_t.minimum(), closest}, candidate)) {
-                closest = candidate.t;
-                record = candidate;
-                hit_anything = true;
+            const std::size_t source_index = source_indices_[index];
+            const double upper = source_index < traversal.source_index ? traversal.tie_upper
+                                                                       : traversal.closest;
+            if (primitives_[index]->hit(ray, {minimum, upper}, candidate)) {
+                traversal.record = candidate;
+                traversal.closest = candidate.t;
+                // hit() excludes its upper bound; one ulp past t still lets a tie through.
+                traversal.tie_upper = std::nextafter(candidate.t, traversal.interval.maximum());
+                traversal.source_index = source_index;
             }
         }
-        return hit_anything;
+        return;
     }
 
     std::size_t first_child = node.left;
@@ -152,22 +170,8 @@ bool Bvh::hit_node(std::size_t node_index,
         std::swap(first_child, second_child);
     }
 
-    HitRecord first_record{};
-    const bool hit_first = hit_node(first_child, ray, ray_t, first_record);
-    const double closest = hit_first ? first_record.t : ray_t.maximum();
-    HitRecord second_record{};
-    const bool hit_second =
-        hit_node(second_child, ray, {ray_t.minimum(), closest}, second_record);
-
-    if (hit_second) {
-        record = second_record;
-        return true;
-    }
-    if (hit_first) {
-        record = first_record;
-        return true;
-    }
-    return false;
+    hit_node(first_child, traversal);
+    hit_node(second_child, traversal);
 }
 
 Aabb Bvh::bounding_box() const noexcept {

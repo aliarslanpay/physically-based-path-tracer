@@ -30,14 +30,12 @@ public:
 private:
     struct BuildEntry;
     struct Node;
+    struct Traversal;
 
     [[nodiscard]] std::size_t build_range(std::vector<BuildEntry>& entries,
                                           std::size_t begin,
                                           std::size_t end);
-    [[nodiscard]] bool hit_node(std::size_t node_index,
-                                const Ray& ray,
-                                const Interval& ray_t,
-                                HitRecord& record) const noexcept;
+    void hit_node(std::size_t node_index, Traversal& traversal) const noexcept;
 
     std::vector<Node> nodes_;
     std::vector<Primitive> primitives_;

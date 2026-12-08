@@ -10,6 +10,7 @@ namespace pt {
 class Hittable {
 public:
     virtual ~Hittable() = default;
+    // Reports the closest finite t strictly inside ray_t.
     [[nodiscard]] virtual bool hit(const Ray& ray,
                                    const Interval& ray_t,
                                    HitRecord& record) const noexcept = 0;

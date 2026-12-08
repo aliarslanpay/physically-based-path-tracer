@@ -28,6 +28,8 @@ public:
     [[nodiscard]] static Aabb surrounding(const Aabb& first, const Aabb& second);
 
 private:
+    friend class Bvh;
+
     struct RaySlabs {
         explicit RaySlabs(const Ray& ray) noexcept;
 

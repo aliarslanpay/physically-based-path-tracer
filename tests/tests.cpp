@@ -794,6 +794,63 @@ TEST(bvh_keeps_rays_grazing_a_sphere) {
     EXPECT_NEAR(accelerated.t, reference.t, 0.0);
 }
 
+TEST(bvh_equal_t_uses_source_order_across_children) {
+    pt::HittableList linear;
+    const auto first_material = matte();
+    for (int i = 0; i < 5; ++i) {
+        linear.add(std::make_unique<pt::Triangle>(pt::Point3{0, 0, 1}, pt::Point3{1, 0, 1},
+                                                 pt::Point3{0, 1, 1},
+                                                 i == 0 ? first_material : matte()));
+    }
+    const pt::Bvh bvh{linear.objects()};
+    for (double dx : {-0.25, 0.25}) {
+        const pt::Ray ray{{0.5, 0.125, 0.0}, {dx, 0.0, 1.0}};
+        pt::HitRecord reference{}, accelerated{};
+        EXPECT_TRUE(linear.hit(ray, {0.0, 2.0}, reference));
+        EXPECT_TRUE(bvh.hit(ray, {0.0, 2.0}, accelerated));
+        EXPECT_NEAR(accelerated.t, reference.t, 0.0);
+        EXPECT_TRUE(reference.material == first_material.get());
+        EXPECT_TRUE(accelerated.material == reference.material);
+        EXPECT_FALSE(bvh.hit(ray, {0.0, 1.0}, accelerated));
+        EXPECT_FALSE(bvh.hit(ray, {1.0, 2.0}, accelerated));
+    }
+}
+
+TEST(bvh_equal_t_uses_source_order_within_a_reordered_leaf) {
+    pt::HittableList linear;
+    const auto first_material = matte();
+    // The highest x centroid is first in source order but last in its sorted leaf.
+    for (double shift : {0.375, -0.375, -0.25, 0.0, 0.25}) {
+        linear.add(std::make_unique<pt::Triangle>(
+            pt::Point3{-1.0 + shift, -1, 1}, pt::Point3{1.0 + shift, -1, 1},
+            pt::Point3{shift, 1, 1}, shift == 0.375 ? first_material : matte()));
+    }
+    const pt::Bvh bvh{linear.objects()};
+    const pt::Ray ray{{0.0, 0.0, 0.0}, {0, 0, 1}};
+    pt::HitRecord reference{}, accelerated{};
+    EXPECT_TRUE(linear.hit(ray, {0.0, 2.0}, reference));
+    EXPECT_TRUE(bvh.hit(ray, {0.0, 2.0}, accelerated));
+    EXPECT_NEAR(accelerated.t, reference.t, 0.0);
+    EXPECT_TRUE(accelerated.material == reference.material);
+}
+
+TEST(bvh_one_ulp_closer_hit_wins_over_source_order) {
+    const auto near_material = matte();
+    const double farther = std::nextafter(1.0, 2.0);
+    pt::HittableList linear;
+    for (double z : {farther, 1.0, farther, farther, farther}) {
+        linear.add(std::make_unique<pt::Triangle>(pt::Point3{0, 0, z}, pt::Point3{1, 0, z},
+                                                 pt::Point3{0, 1, z},
+                                                 z == 1.0 ? near_material : matte()));
+    }
+    const pt::Ray ray{{0.5, 0.125, 0.0}, {-0.25, 0.0, 1.0}};
+    pt::HitRecord record{};
+    const pt::Bvh bvh{linear.objects()};
+    EXPECT_TRUE(bvh.hit(ray, {0.0, 2.0}, record));
+    EXPECT_NEAR(record.t, 1.0, 0.0);
+    EXPECT_TRUE(record.material == near_material.get());
+}
+
 TEST(distant_sphere_returns_analytic_near_and_far_roots) {
     const pt::HittableList linear{{std::make_shared<pt::Sphere>(pt::Point3{0.5, 0, 1.0e9},
                                                               1.0, matte())}};
