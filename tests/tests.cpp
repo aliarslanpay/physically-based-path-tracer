@@ -772,7 +772,7 @@ TEST(parallel_participants_process_each_sample_once) {
                                    [](const auto& a, const auto& b) { return a.first == b.first; }) ==
                 unordered_expected.end());
 
-    for (int count : {1, 2, 8, 16}) {
+    for (int count : {1, 2, 4, 8, 16}) {
         const auto participants = static_cast<std::size_t>(count);
         const auto probe = std::make_shared<RenderProbe>(participants);
         const pt::Sphere world{{0.0, 0.0, 0.0}, 2.0, probe};
