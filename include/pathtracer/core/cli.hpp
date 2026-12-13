@@ -16,6 +16,7 @@ struct CliOptions {
     std::optional<double> exposure;
     std::optional<std::string> output;
     bool show_help{false};
+    std::optional<int> threads;
 };
 
 [[nodiscard]] CliOptions parse_cli(int argc, const char* const* argv);

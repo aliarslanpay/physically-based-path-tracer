@@ -2,7 +2,7 @@
 
 [![CI](https://github.com/aliarslanpay/physically-based-path-tracer/actions/workflows/ci.yml/badge.svg)](https://github.com/aliarslanpay/physically-based-path-tracer/actions/workflows/ci.yml)
 
-A compact, single-threaded CPU renderer built around a tested Monte Carlo path-tracing core. The project now ingests indexed triangle meshes from OBJ files and can traverse the same immutable primitive set through either a brute-force linear accelerator or a deterministic bounding volume hierarchy (BVH).
+A compact CPU renderer built around a tested Monte Carlo path-tracing core. The project ingests indexed triangle meshes from OBJ files and can traverse the same immutable primitive set through either a brute-force linear accelerator or a deterministic bounding volume hierarchy (BVH).
 
 The implementation focuses on geometry representation, computational robustness, reproducibility, and measured algorithmic improvement. It deliberately does not mix the BVH results with multithreading, GPU acceleration, advanced microfacet materials, or importance-sampled lighting.
 
@@ -26,6 +26,7 @@ The mesh model in [`assets/models/faceted_gem.obj`](assets/models/faceted_gem.ob
 
 - Iterative Monte Carlo path integration with indirect illumination and bounded path depth
 - Stochastic subpixel anti-aliasing and deterministic per-pixel/per-sample RNG streams
+- Optional deterministic multithreaded rendering
 - Lambertian cosine-weighted hemisphere sampling
 - Metallic reflection with bounded roughness perturbation
 - Ideal dielectric refraction with Snell's law, total internal reflection, and Schlick Fresnel selection
@@ -37,7 +38,7 @@ The mesh model in [`assets/models/faceted_gem.obj`](assets/models/faceted_gem.ob
 - Deterministic median-split BVH construction and nearest-hit traversal pruning
 - Runtime-selectable `linear` and `bvh` traversal over the same primitive objects
 - Linear accumulation, exposure, Reinhard tone mapping, sRGB transfer, and 8-bit PPM output
-- 104 internal automated test cases plus executable-level render regressions
+- 120 internal automated test cases plus executable-level render regressions
 - Dedicated Release-mode acceleration benchmark with correctness checks
 
 ## Architecture
@@ -150,6 +151,8 @@ The default seed is `42`. SplitMix64 combines the base seed with pixel coordinat
 
 BVH construction and traversal do not consume random values, so acceleration mode cannot perturb stochastic sample streams. Tests compare linear and BVH hit/miss, closest `t`, hit point, normal, face orientation, and material identity over deterministic ray sets. A separate executable regression renders the OBJ mesh through both modes and requires byte-identical PPM hashes.
 
+Parallel rendering changes the order in which pixels are visited. Each pixel retains its sample order and accumulation, so successful renders agree bit for bit for fixed render inputs, build, and floating-point environment. `pt::render()` returns after all participants finish. Parallel calls require immutable scene data and reentrant geometry and materials. Custom implementations must give consistent results for the same arguments and RNG state to preserve determinism.
+
 ## Build
 
 Requirements:
@@ -195,6 +198,13 @@ Run the exact same mesh through brute-force traversal:
 ./build-release/pathtracer --scene mesh --accel linear
 ```
 
+Set the total number of render participants with `--threads`. The caller counts as one participant. Omission and `--threads 1` both use the serial path. `--threads 0` uses the hardware concurrency hint and falls back to one if the hint is unavailable. Requests are limited to 256 and the effective count is capped by the available work. The CLI reports both counts.
+
+```bash
+./build-release/pathtracer --scene materials --threads 8 --output output/materials-threaded.ppm
+./build-release/pathtracer --scene materials --threads 0 --output output/materials-auto.ppm
+```
+
 Override the presentation settings:
 
 ```bash
@@ -216,7 +226,7 @@ Use `./build-release/pathtracer --help` for all options. Unknown scenes, acceler
 ctest --test-dir build --output-on-failure
 ```
 
-The internal test executable contains **104 focused cases**:
+The internal test executable contains **120 focused cases**:
 
 - the original 47 Stage 1 math, geometry, material, renderer, color, RNG, camera, and CLI cases;
 - AABB hits, misses, inside rays, negative directions, parallel slabs, boundaries, interval clipping, union, centroids, axes, and geometry containment;
@@ -224,14 +234,17 @@ The internal test executable contains **104 focused cases**:
 - linear/BVH agreement on grazing, edge, and equal-`t` hits, and sphere roots for distant or near-surface origins;
 - OBJ triangles, quads, polygons, four face syntaxes, negative indices, metadata, malformed input, invalid ranges, unsupported materials, and missing files;
 - shared mesh ownership, geometric-normal policy, procedural mesh counts, and exact linear/BVH render equality.
+- exact serial and parallel sample streams and color channels, tile coverage, worker counts, exception cleanup, and concurrent render calls.
 
-CTest defines five entries:
+CTest defines seven entries:
 
 1. internal unit tests;
 2. fixed-seed deterministic render regression;
 3. OBJ mesh linear/BVH PPM equivalence;
 4. invalid-width CLI behavior;
 5. invalid-accelerator CLI behavior.
+6. parallel render PPM equivalence and participant diagnostics.
+7. invalid thread-count CLI behavior.
 
 ## Benchmarking
 
@@ -292,10 +305,11 @@ Implemented in the current stage:
 - finite geometry bounds and robust slab intersection;
 - selectable linear or deterministic BVH traversal;
 - measured single-threaded acceleration.
+- deterministic tile-based multithreaded rendering.
 
 Not implemented:
 
-- multithreading, thread pools, OpenMP, or parallel algorithms;
+- thread pools or OpenMP.
 - SAH construction; the BVH uses largest-axis centroid median splits;
 - smooth-normal interpolation;
 - textures, normal maps, MTL materials, or glTF;
@@ -308,9 +322,7 @@ Not implemented:
 
 The next performance stage can add:
 
-- deterministic tile-based multithreaded rendering;
-- one-thread versus multi-thread scaling benchmarks;
-- targeted profiling of BVH traversal, shading, and image accumulation;
-- scheduling tests that preserve per-pixel/sample reproducibility.
+- one-thread versus multi-thread scaling benchmarks.
+- targeted profiling of BVH traversal, shading, and image accumulation.
 
 Advanced microfacet shading, explicit light sampling/MIS, texture mapping, and optional GPU work remain separate graphics-quality/backend stages.

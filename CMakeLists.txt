@@ -5,6 +5,9 @@ project(cpp_physically_based_path_tracer VERSION 1.0.0 LANGUAGES CXX)
 option(PATHTRACER_WARNINGS_AS_ERRORS "Treat compiler warnings as errors" OFF)
 option(PATHTRACER_BUILD_BENCHMARKS "Build the acceleration benchmark" ON)
 
+set(THREADS_PREFER_PTHREAD_FLAG TRUE)
+find_package(Threads REQUIRED)
+
 add_library(pathtracer_core
         src/aabb.cpp
         src/accelerator.cpp
@@ -27,6 +30,7 @@ target_include_directories(pathtracer_core PUBLIC
         $<BUILD_INTERFACE:${CMAKE_CURRENT_SOURCE_DIR}/include>
 )
 target_compile_features(pathtracer_core PUBLIC cxx_std_20)
+target_link_libraries(pathtracer_core PRIVATE Threads::Threads)
 target_compile_definitions(pathtracer_core PRIVATE
         PATHTRACER_ASSET_DIR="${CMAKE_CURRENT_SOURCE_DIR}/assets/models"
 )
@@ -70,10 +74,12 @@ endif()
 include(CTest)
 if(BUILD_TESTING)
     add_executable(pathtracer_tests tests/tests.cpp)
-    target_link_libraries(pathtracer_tests PRIVATE pathtracer_core)
+    target_include_directories(pathtracer_tests PRIVATE src)
+    target_link_libraries(pathtracer_tests PRIVATE pathtracer_core Threads::Threads)
     pathtracer_enable_warnings(pathtracer_tests)
 
     add_test(NAME unit_tests COMMAND pathtracer_tests)
+    set_tests_properties(unit_tests PROPERTIES TIMEOUT 45)
     add_test(
             NAME deterministic_render_regression
             COMMAND ${CMAKE_COMMAND}
@@ -96,4 +102,21 @@ if(BUILD_TESTING)
     set_tests_properties(cli_rejects_invalid_accelerator PROPERTIES
             WILL_FAIL TRUE
     )
+    add_test(
+            NAME parallel_render_equivalence
+            COMMAND ${CMAKE_COMMAND}
+            -DPATHTRACER=$<TARGET_FILE:pathtracer>
+            -DOUTPUT_DIR=${CMAKE_CURRENT_BINARY_DIR}/parallel-regression
+            -P ${CMAKE_CURRENT_SOURCE_DIR}/tests/parallel_render_regression.cmake
+    )
+    add_test(
+            NAME cli_rejects_invalid_threads
+            COMMAND ${CMAKE_COMMAND}
+            -DPATHTRACER=$<TARGET_FILE:pathtracer>
+            -DOUTPUT_DIR=${CMAKE_CURRENT_BINARY_DIR}/threads-regression
+            -DTEST_INVALID_THREADS=ON
+            -P ${CMAKE_CURRENT_SOURCE_DIR}/tests/parallel_render_regression.cmake
+    )
+    set_tests_properties(parallel_render_equivalence cli_rejects_invalid_threads
+            PROPERTIES TIMEOUT 45)
 endif()

@@ -1,13 +1,25 @@
+#include <algorithm>
+#include <array>
+#include <atomic>
+#include <bit>
+#include <chrono>
 #include <cmath>
+#include <condition_variable>
 #include <cstdint>
 #include <exception>
 #include <functional>
+#include <future>
 #include <iostream>
+#include <latch>
 #include <limits>
 #include <memory>
+#include <mutex>
+#include <optional>
 #include <sstream>
 #include <stdexcept>
 #include <string>
+#include <string_view>
+#include <thread>
 #include <utility>
 #include <vector>
 
@@ -30,6 +42,8 @@
 #include "pathtracer/rendering/color_pipeline.hpp"
 #include "pathtracer/rendering/renderer.hpp"
 #include "pathtracer/scenes/procedural_mesh.hpp"
+#include "pathtracer/scenes/scene.hpp"
+#include "render_work.hpp"
 
 namespace test {
 
@@ -435,6 +449,445 @@ TEST(different_seed_changes_stochastic_render) {
         }
     }
     EXPECT_TRUE(found_difference);
+}
+
+class ScatterError final : public std::runtime_error {
+public:
+    using std::runtime_error::runtime_error;
+};
+
+class ThrowingMaterial final : public pt::Material {
+public:
+    [[nodiscard]] std::optional<pt::ScatterRecord> scatter(
+        const pt::Ray&, const pt::HitRecord&, pt::RandomGenerator&) const override {
+        throw ScatterError{"scatter failed"};
+    }
+};
+
+TEST(serial_render_propagates_scatter_exception) {
+    const pt::Camera camera{pt::CameraConfiguration{.image_width = 1}};
+    const pt::Sphere world{{0.0, 0.0, 0.0}, 2.0, std::make_shared<ThrowingMaterial>()};
+    EXPECT_THROW((void)pt::render(camera, world, pt::Background::solid({}),
+                                 {.samples_per_pixel = 1, .maximum_depth = 1}),
+                 ScatterError);
+}
+
+[[nodiscard]] pt::Image serial_reference(const pt::Camera& camera,
+                                         const pt::Hittable& world,
+                                         const pt::Background& background,
+                                         const pt::RenderConfiguration& configuration) {
+    pt::Image image{camera.image_width(), camera.image_height()};
+    for (int y = 0; y < camera.image_height(); ++y) {
+        for (int x = 0; x < camera.image_width(); ++x) {
+            pt::Color accumulated{};
+            for (int sample = 0; sample < configuration.samples_per_pixel; ++sample) {
+                pt::RandomGenerator rng{pt::sample_seed(configuration.seed, x, y, sample)};
+                const pt::Ray ray = camera.sample_ray(x, y, rng);
+                accumulated +=
+                    pt::trace_path(ray, world, background, configuration.maximum_depth, rng);
+            }
+            image.set_pixel(x, y, accumulated);
+        }
+    }
+    return image;
+}
+
+void expect_image_bits(const pt::Image& actual, const pt::Image& expected,
+                       std::string_view context) {
+    EXPECT_TRUE(actual.width() == expected.width());
+    EXPECT_TRUE(actual.height() == expected.height());
+    EXPECT_TRUE(actual.pixel_count() == expected.pixel_count());
+    for (int y = 0; y < expected.height(); ++y) {
+        for (int x = 0; x < expected.width(); ++x) {
+            for (std::size_t channel = 0; channel < 3U; ++channel) {
+                const double value = actual.pixel(x, y)[channel];
+                const double reference = expected.pixel(x, y)[channel];
+                const auto actual_bits = std::bit_cast<std::uint64_t>(value);
+                const auto expected_bits = std::bit_cast<std::uint64_t>(reference);
+                if (!std::isfinite(value) || !std::isfinite(reference) ||
+                    actual_bits != expected_bits) {
+                    std::ostringstream error;
+                    error << context << ", pixel (" << x << ", " << y << "), channel "
+                          << channel << ": got 0x" << std::hex << actual_bits
+                          << ", expected finite 0x" << expected_bits;
+                    throw test::Failure{error.str()};
+                }
+            }
+        }
+    }
+}
+
+TEST(serial_render_matches_independent_loop) {
+    pt::Scene scene = pt::make_scene("materials");
+    scene.camera.image_width = 37;
+    const pt::Camera camera{scene.camera};
+    pt::RenderConfiguration configuration{.samples_per_pixel = 5, .maximum_depth = 6};
+    for (std::uint64_t seed : {0U, 1729U, 9876U}) {
+        configuration.seed = seed;
+        const auto reference = serial_reference(camera, scene.world, scene.background,
+                                                configuration);
+        expect_image_bits(pt::render(camera, scene.world, scene.background, configuration),
+                          reference, "materials, serial, seed " + std::to_string(seed));
+    }
+}
+
+constexpr std::array render_dimensions{
+    std::pair{1, 1}, std::pair{1, 33}, std::pair{33, 1}, std::pair{7, 5},
+    std::pair{15, 16}, std::pair{16, 16}, std::pair{17, 16}, std::pair{16, 17},
+    std::pair{17, 17}, std::pair{31, 33}, std::pair{32, 32}, std::pair{37, 21},
+    std::pair{65, 49}};
+
+TEST(tile_grid_covers_each_pixel_once) {
+    for (const auto& [width, height] : render_dimensions) {
+        const pt::detail::TileGrid grid{width, height};
+        std::vector<int> visits(static_cast<std::size_t>(width * height));
+        for (std::size_t index = 0; index < grid.count(); ++index) {
+            const auto bounds = grid.bounds(index);
+            EXPECT_TRUE(0 <= bounds.x_begin && bounds.x_begin < bounds.x_end);
+            EXPECT_TRUE(0 <= bounds.y_begin && bounds.y_begin < bounds.y_end);
+            EXPECT_TRUE(bounds.x_end <= width && bounds.y_end <= height);
+            for (int y = bounds.y_begin; y < bounds.y_end; ++y) {
+                for (int x = bounds.x_begin; x < bounds.x_end; ++x) {
+                    ++visits[static_cast<std::size_t>(y * width + x)];
+                }
+            }
+        }
+        for (int count : visits) {
+            EXPECT_TRUE(count == 1);
+        }
+    }
+    EXPECT_TRUE((pt::detail::TileGrid{16, 16}.count() == 1U));
+    EXPECT_TRUE((pt::detail::TileGrid{17, 17}.count() == 4U));
+}
+
+TEST(tile_grid_validates_dimensions_and_clips_large_bounds) {
+    EXPECT_THROW((void)pt::detail::TileGrid(0, 1), std::invalid_argument);
+    EXPECT_THROW((void)pt::detail::TileGrid(1, -1), std::invalid_argument);
+    constexpr int maximum = std::numeric_limits<int>::max();
+    const pt::detail::TileGrid wide{maximum, 1};
+    const auto last = wide.bounds(wide.count() - 1U);
+    EXPECT_TRUE(last.x_begin < last.x_end && last.x_end == maximum);
+    EXPECT_TRUE(last.y_begin == 0 && last.y_end == 1);
+}
+
+TEST(worker_count_respects_available_work_and_hardware_hint) {
+    using pt::detail::effective_worker_count;
+    EXPECT_TRUE(effective_worker_count(0, 20U, 0U) == 1U);
+    EXPECT_TRUE(effective_worker_count(0, 20U, 1U) == 1U);
+    EXPECT_TRUE(effective_worker_count(0, 20U, 8U) == 8U);
+    EXPECT_TRUE(effective_worker_count(0, 300U, 1000U) == 256U);
+    EXPECT_TRUE(effective_worker_count(1, 20U, 8U) == 1U);
+    EXPECT_TRUE(effective_worker_count(2, 20U, 0U) == 2U);
+    EXPECT_TRUE(effective_worker_count(16, 2U, 8U) == 2U);
+    EXPECT_TRUE(effective_worker_count(256, 1U, 0U) == 1U);
+    EXPECT_TRUE(effective_worker_count(0, 2U, 8U) == 2U);
+    EXPECT_THROW((void)effective_worker_count(-1, 2U, 8U), std::invalid_argument);
+    EXPECT_THROW((void)effective_worker_count(257, 2U, 8U), std::invalid_argument);
+}
+
+TEST(parallel_render_matches_serial_reference) {
+    pt::Scene scene = pt::make_scene("materials");
+    scene.camera.image_width = 65;
+    scene.camera.aspect_ratio = 65.0 / 49.0;
+    const pt::Camera camera{scene.camera};
+    EXPECT_TRUE(camera.image_height() == 49);
+    const pt::Bvh bvh{scene.world.objects()};
+    pt::RenderConfiguration configuration{.samples_per_pixel = 5, .maximum_depth = 6,
+                                           .seed = 1729};
+    const auto reference = serial_reference(camera, scene.world, scene.background, configuration);
+    for (int workers : {1, 2, 3, 4, 8, 16, 0, 4, 4, 4, 4, 4}) {
+        configuration.worker_count = workers;
+        const auto context = "materials, seed 1729, workers " + std::to_string(workers);
+        expect_image_bits(pt::render(camera, scene.world, scene.background, configuration),
+                          reference, context + ", linear");
+        expect_image_bits(pt::render(camera, bvh, scene.background, configuration), reference,
+                          context + ", BVH");
+    }
+}
+
+TEST(parallel_render_matches_reference_for_other_scenes) {
+    const pt::RenderConfiguration configuration{.samples_per_pixel = 3, .maximum_depth = 5,
+                                                .seed = 42, .worker_count = 4};
+    for (const char* name : {"cornell", "triangles", "mesh", "mesh-benchmark"}) {
+        pt::Scene scene = pt::make_scene(name);
+        scene.camera.image_width = 37;
+        const pt::Camera camera{scene.camera};
+        const pt::Bvh bvh{scene.world.objects()};
+        const auto reference = serial_reference(camera, scene.world, scene.background,
+                                                configuration);
+        expect_image_bits(pt::render(camera, bvh, scene.background, configuration), reference,
+                          std::string{name} + ", BVH, seed 42, workers 4");
+    }
+}
+
+TEST(parallel_render_handles_edge_dimensions) {
+    const pt::HittableList world;
+    const auto background = pt::Background::vertical_gradient({0.1, 0.2, 0.3}, {0.4, 0.5, 0.6});
+    const pt::RenderConfiguration configuration{.samples_per_pixel = 1, .maximum_depth = 1,
+                                                .worker_count = 16};
+    for (const auto& [width, height] : render_dimensions) {
+        const pt::Camera camera{pt::CameraConfiguration{
+            .image_width = width, .aspect_ratio = static_cast<double>(width) / height}};
+        EXPECT_TRUE(camera.image_width() == width && camera.image_height() == height);
+        const auto reference = serial_reference(camera, world, background, configuration);
+        expect_image_bits(pt::render(camera, world, background, configuration), reference,
+                          std::to_string(width) + "x" + std::to_string(height));
+    }
+}
+
+TEST(parallel_render_preserves_source_order_at_hit_ties) {
+    const pt::Camera camera{pt::CameraConfiguration{.image_width = 33, .aspect_ratio = 1.0}};
+    pt::HittableList linear;
+    for (int index = 0; index < 5; ++index) {
+        const auto light = std::make_shared<pt::Emissive>(
+            index == 0 ? pt::Color{1.0, 0.25, 0.5} : pt::Color{0.25, 1.0, 0.5}, true);
+        linear.add(std::make_unique<pt::Triangle>(pt::Point3{-1.0, -1.0, -1.0},
+                                                 pt::Point3{1.0, -1.0, -1.0},
+                                                 pt::Point3{0.0, 1.0, -1.0}, light));
+    }
+    const pt::Bvh bvh{linear.objects()};
+    const auto hash = bvh.structure_hash();
+    const auto background = pt::Background::solid({});
+    const pt::RenderConfiguration configuration{.samples_per_pixel = 2, .maximum_depth = 2,
+                                                .worker_count = 4};
+    const auto reference = serial_reference(camera, linear, background, configuration);
+    EXPECT_TRUE(reference.pixel(16, 16).x() == 2.0 && reference.pixel(16, 16).y() == 0.5);
+    expect_image_bits(pt::render(camera, bvh, background, configuration), reference,
+                      "coincident triangles, workers 4");
+    EXPECT_TRUE(bvh.structure_hash() == hash);
+}
+
+TEST(render_rejects_invalid_library_configuration) {
+    const pt::Camera camera{pt::CameraConfiguration{.image_width = 17}};
+    const pt::HittableList world;
+    const auto background = pt::Background::solid({});
+    for (const auto& configuration : {pt::RenderConfiguration{.samples_per_pixel = 0},
+                                      pt::RenderConfiguration{.maximum_depth = -1},
+                                      pt::RenderConfiguration{.worker_count = -1},
+                                      pt::RenderConfiguration{.worker_count = 257}}) {
+        EXPECT_THROW((void)pt::render(camera, world, background, configuration),
+                     std::invalid_argument);
+    }
+    const pt::Camera huge{pt::CameraConfiguration{
+        .image_width = std::numeric_limits<int>::max(), .aspect_ratio = 1.0}};
+    EXPECT_THROW((void)pt::render(huge, world, background, {.worker_count = 2}),
+                 std::length_error);
+}
+
+using SampleObservation = std::array<std::uint64_t, 5>;
+
+[[nodiscard]] SampleObservation sample_observation(const pt::Ray& ray, pt::RandomGenerator& rng) {
+    return {std::bit_cast<std::uint64_t>(ray.direction().x()),
+            std::bit_cast<std::uint64_t>(ray.direction().y()),
+            std::bit_cast<std::uint64_t>(ray.direction().z()),
+            std::bit_cast<std::uint64_t>(rng.uniform()),
+            std::bit_cast<std::uint64_t>(rng.uniform())};
+}
+
+enum class ScatterFailureThread { none, caller, background, both };
+
+struct BackgroundScatterError {};
+
+class RenderProbe final : public pt::Material {
+public:
+    explicit RenderProbe(std::size_t participants,
+                         ScatterFailureThread failure_thread = ScatterFailureThread::none)
+        : participants_{participants}, failure_thread_{failure_thread} {}
+
+    [[nodiscard]] std::optional<pt::ScatterRecord> scatter(
+        const pt::Ray& ray, const pt::HitRecord&, pt::RandomGenerator& rng) const override {
+        struct ActiveCall {
+            std::atomic<int>& count;
+            ~ActiveCall() { --count; }
+        };
+        ++active_calls_;
+        const ActiveCall active{active_calls_};
+        const auto thread = std::this_thread::get_id();
+        {
+            std::unique_lock lock{mutex_};
+            if (failure_thread_ == ScatterFailureThread::none) {
+                samples_.emplace_back(sample_observation(ray, rng), thread);
+            }
+            if (std::find(threads_.begin(), threads_.end(), thread) == threads_.end()) {
+                threads_.push_back(thread);
+                arrived_.notify_all();
+            }
+            // Hold the first tile of each participant until the other threads start work.
+            if (threads_.size() < participants_ &&
+                !arrived_.wait_for(lock, std::chrono::seconds{5},
+                                   [&] { return threads_.size() >= participants_; })) {
+                throw test::Failure{"Render participants did not reach the scatter fixture"};
+            }
+        }
+
+        const bool caller = thread == caller_;
+        if (failure_thread_ == ScatterFailureThread::both ||
+            failure_thread_ == (caller ? ScatterFailureThread::caller
+                                       : ScatterFailureThread::background)) {
+            ++failures_;
+            if (caller) {
+                throw ScatterError{"caller scatter failed"};
+            }
+            throw BackgroundScatterError{};
+        }
+        return std::nullopt;
+    }
+
+    [[nodiscard]] const auto& samples() const noexcept { return samples_; }
+    [[nodiscard]] const auto& threads() const noexcept { return threads_; }
+    [[nodiscard]] int active_calls() const noexcept { return active_calls_.load(); }
+    [[nodiscard]] int failures() const noexcept { return failures_.load(); }
+
+private:
+    const std::thread::id caller_{std::this_thread::get_id()};
+    const std::size_t participants_;
+    const ScatterFailureThread failure_thread_;
+    mutable std::mutex mutex_;
+    mutable std::condition_variable arrived_;
+    mutable std::vector<std::thread::id> threads_;
+    mutable std::vector<std::pair<SampleObservation, std::thread::id>> samples_;
+    mutable std::atomic<int> active_calls_{0};
+    mutable std::atomic<int> failures_{0};
+};
+
+TEST(parallel_participants_process_each_sample_once) {
+    const pt::Camera camera{pt::CameraConfiguration{.image_width = 65,
+                                                    .aspect_ratio = 65.0 / 49.0}};
+    const auto background = pt::Background::solid({});
+    pt::RenderConfiguration configuration{.samples_per_pixel = 2, .maximum_depth = 1, .seed = 9876};
+    std::vector<std::pair<SampleObservation, std::size_t>> expected;
+    for (int y = 0; y < camera.image_height(); ++y) {
+        for (int x = 0; x < camera.image_width(); ++x) {
+            const auto pixel = static_cast<std::size_t>(y * camera.image_width() + x);
+            for (int sample = 0; sample < configuration.samples_per_pixel; ++sample) {
+                pt::RandomGenerator rng{pt::sample_seed(configuration.seed, x, y, sample)};
+                const auto ray = camera.sample_ray(x, y, rng);
+                expected.emplace_back(sample_observation(ray, rng), pixel);
+            }
+        }
+    }
+    auto unordered_expected = expected;
+    std::sort(unordered_expected.begin(), unordered_expected.end());
+    EXPECT_TRUE(std::adjacent_find(unordered_expected.begin(), unordered_expected.end(),
+                                   [](const auto& a, const auto& b) { return a.first == b.first; }) ==
+                unordered_expected.end());
+
+    for (int count : {1, 2, 8, 16}) {
+        const auto participants = static_cast<std::size_t>(count);
+        const auto probe = std::make_shared<RenderProbe>(participants);
+        const pt::Sphere world{{0.0, 0.0, 0.0}, 2.0, probe};
+        configuration.worker_count = count;
+        (void)pt::render(camera, world, background, configuration);
+        const auto& threads = probe->threads();
+        EXPECT_TRUE(threads.size() == participants);
+        EXPECT_TRUE(std::find(threads.begin(), threads.end(), std::this_thread::get_id()) !=
+                    threads.end());
+        auto actual = probe->samples();
+        EXPECT_TRUE(actual.size() == expected.size());
+        const auto& ordered_expected = count == 1 ? expected : unordered_expected;
+        if (count > 1) {
+            EXPECT_TRUE(actual[1].first != expected[1].first);
+            std::sort(actual.begin(), actual.end());
+        }
+        std::vector<std::thread::id> owners(expected.size() /
+                                            static_cast<std::size_t>(configuration.samples_per_pixel));
+        for (std::size_t index = 0; index < actual.size(); ++index) {
+            const auto& [sample, thread] = actual[index];
+            const auto& [reference, pixel] = ordered_expected[index];
+            EXPECT_TRUE(sample == reference);
+            auto& owner = owners[pixel];
+            if (owner == std::thread::id{}) {
+                owner = thread;
+            }
+            EXPECT_TRUE(owner == thread);
+        }
+    }
+}
+
+TEST(single_tile_clips_to_the_caller) {
+    const pt::Camera camera{pt::CameraConfiguration{.image_width = 1}};
+    const auto probe = std::make_shared<RenderProbe>(1U);
+    const pt::Sphere world{{0.0, 0.0, 0.0}, 2.0, probe};
+    (void)pt::render(camera, world, pt::Background::solid({}),
+                     {.samples_per_pixel = 1, .maximum_depth = 1, .worker_count = 256});
+    EXPECT_TRUE(probe->threads() == std::vector{std::this_thread::get_id()});
+    EXPECT_TRUE(probe->samples().size() == 1U);
+}
+
+TEST(parallel_render_rethrows_only_after_join) {
+    const pt::Camera camera{pt::CameraConfiguration{.image_width = 33, .aspect_ratio = 1.0}};
+    const auto background = pt::Background::solid({0.2, 0.4, 0.8});
+    const pt::RenderConfiguration configuration{.samples_per_pixel = 1, .maximum_depth = 1,
+                                                .worker_count = 2};
+    const pt::HittableList empty;
+    const auto reference = serial_reference(camera, empty, background, configuration);
+    for (auto target : {ScatterFailureThread::background, ScatterFailureThread::caller,
+                        ScatterFailureThread::both}) {
+        const auto probe = std::make_shared<RenderProbe>(2U, target);
+        const pt::Sphere world{{0.0, 0.0, 0.0}, 2.0, probe};
+        bool caught = false;
+        try {
+            (void)pt::render(camera, world, background, configuration);
+        } catch (const ScatterError& error) {
+            EXPECT_TRUE(target != ScatterFailureThread::background);
+            EXPECT_TRUE(std::string_view{error.what()} == "caller scatter failed");
+            caught = true;
+        } catch (const BackgroundScatterError&) {
+            EXPECT_TRUE(target != ScatterFailureThread::caller);
+            caught = true;
+        }
+        EXPECT_TRUE(caught);
+        EXPECT_TRUE(probe->active_calls() == 0);
+        EXPECT_TRUE(probe->failures() == (target == ScatterFailureThread::both ? 2 : 1));
+        expect_image_bits(pt::render(camera, empty, background, configuration), reference,
+                          "render after a scatter failure");
+    }
+}
+
+TEST(concurrent_renders_share_immutable_input) {
+    const pt::Scene scene = pt::make_scene("materials");
+    auto camera_configuration = scene.camera;
+    camera_configuration.image_width = 65;
+    const pt::Camera camera{camera_configuration};
+    const pt::Bvh bvh{scene.world.objects()};
+    const pt::RenderConfiguration first{.samples_per_pixel = 4, .maximum_depth = 6,
+                                        .seed = 0, .worker_count = 3};
+    auto second = first;
+    second.seed = 9876;
+    second.worker_count = 4;
+    std::latch ready{2};
+    const auto start_render = [&](const pt::RenderConfiguration& configuration) {
+        ready.arrive_and_wait();
+        return pt::render(camera, bvh, scene.background, configuration);
+    };
+    auto pending = std::async(std::launch::async, start_render, first);
+    const auto second_image = start_render(second);
+    expect_image_bits(pending.get(), serial_reference(camera, bvh, scene.background, first),
+                      "concurrent render, seed 0, workers 3");
+    expect_image_bits(second_image, serial_reference(camera, bvh, scene.background, second),
+                      "concurrent render, seed 9876, workers 4");
+}
+
+TEST(cli_parses_thread_counts_and_defaults) {
+    const char* omitted[] = {"pathtracer"};
+    EXPECT_FALSE(pt::parse_cli(1, omitted).threads.has_value());
+    for (const auto& [value, expected] : {std::pair{"0", 0}, std::pair{"1", 1},
+                                         std::pair{"2", 2}, std::pair{"256", 256}}) {
+        const char* arguments[] = {"pathtracer", "--threads", value};
+        EXPECT_TRUE(pt::parse_cli(3, arguments).threads == expected);
+    }
+    const char* repeated[] = {"pathtracer", "--threads", "4", "--threads", "0"};
+    EXPECT_TRUE(pt::parse_cli(5, repeated).threads == 0);
+    EXPECT_TRUE(pt::usage("pathtracer").find("--threads") != std::string::npos);
+}
+
+TEST(cli_rejects_invalid_thread_counts) {
+    const char* missing[] = {"pathtracer", "--threads"};
+    EXPECT_THROW((void)pt::parse_cli(2, missing), std::invalid_argument);
+    for (const char* value : {"", "-1", "257", "999999999999999999999", "2x", "1.5", "auto"}) {
+        const char* arguments[] = {"pathtracer", "--threads", value};
+        EXPECT_THROW((void)pt::parse_cli(3, arguments), std::invalid_argument);
+    }
 }
 
 TEST(cli_parses_supported_overrides) {

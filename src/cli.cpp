@@ -5,6 +5,8 @@
 #include <stdexcept>
 #include <string_view>
 
+#include "render_work.hpp"
+
 namespace pt {
 namespace {
 
@@ -59,6 +61,8 @@ CliOptions parse_cli(int argc, const char* const* argv) {
             options.samples = parse_integer<int>(value_after(option, index, argc, argv), option);
         } else if (option == "--depth") {
             options.depth = parse_integer<int>(value_after(option, index, argc, argv), option);
+        } else if (option == "--threads") {
+            options.threads = parse_integer<int>(value_after(option, index, argc, argv), option);
         } else if (option == "--seed") {
             options.seed = parse_integer<std::uint64_t>(
                 value_after(option, index, argc, argv), option);
@@ -79,6 +83,10 @@ CliOptions parse_cli(int argc, const char* const* argv) {
     }
     if (options.depth && *options.depth <= 0) {
         throw std::invalid_argument("--depth must be positive");
+    }
+    if (options.threads && !detail::valid_worker_count(*options.threads)) {
+        throw std::invalid_argument("--threads must be between 0 and " +
+                                    std::to_string(detail::maximum_worker_count));
     }
     if (options.exposure && *options.exposure < 0.0) {
         throw std::invalid_argument("--exposure must be non-negative");
@@ -101,6 +109,8 @@ std::string usage(const std::string& executable_name) {
            "  --width <pixels>                       Image width override\n"
            "  --samples <count>                      Samples per pixel override\n"
            "  --depth <bounces>                      Maximum path depth override\n"
+           "  --threads <count>                      Total render participants (0..256)\n"
+           "                                           Default 1. Use 0 for automatic\n"
            "  --seed <integer>                       Deterministic base seed override\n"
            "  --exposure <value>                     Non-negative exposure multiplier\n"
            "  --output <path.ppm>                    Output path override\n"
