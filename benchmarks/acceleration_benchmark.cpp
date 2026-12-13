@@ -248,7 +248,13 @@ int main(int argc, const char* const* argv) {
         std::cout << std::fixed << std::setprecision(6);
         std::cout << "Acceleration benchmark\n"
                   << "Build: " << build_type << "\n"
+#if defined(__VERSION__)
                   << "Compiler: " << __VERSION__ << "\n"
+#elif defined(_MSC_FULL_VER)
+                  << "Compiler: MSVC " << _MSC_FULL_VER << "\n"
+#else
+                  << "Compiler: unknown\n"
+#endif
                   << "Workload: deterministic triangulated height field\n"
                   << "Grid cells: " << configuration.grid_cells << 'x'
                   << configuration.grid_cells << "\n"
