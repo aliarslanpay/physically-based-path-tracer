@@ -1,0 +1,37 @@
+diff --git a/CMakeLists.txt b/CMakeLists.txt
+index 9fa03b3..82450bb 100644
+--- a/CMakeLists.txt
++++ b/CMakeLists.txt
+@@ -3,7 +3,7 @@ cmake_minimum_required(VERSION 3.20)
+ project(cpp_physically_based_path_tracer VERSION 1.0.0 LANGUAGES CXX)
+
+ option(PATHTRACER_WARNINGS_AS_ERRORS "Treat compiler warnings as errors" OFF)
+-option(PATHTRACER_BUILD_BENCHMARKS "Build the acceleration benchmark" ON)
++option(PATHTRACER_BUILD_BENCHMARKS "Build the benchmark executables" ON)
+
+ set(THREADS_PREFER_PTHREAD_FLAG TRUE)
+ find_package(Threads REQUIRED)
+@@ -69,6 +69,10 @@ if(PATHTRACER_BUILD_BENCHMARKS)
+     add_executable(pathtracer_bvh_workloads benchmarks/bvh_workloads.cpp)
+     target_link_libraries(pathtracer_bvh_workloads PRIVATE pathtracer_core)
+     pathtracer_enable_warnings(pathtracer_bvh_workloads)
++    add_executable(pathtracer_render_scaling benchmarks/render_scaling.cpp)
++    target_include_directories(pathtracer_render_scaling PRIVATE src)
++    target_link_libraries(pathtracer_render_scaling PRIVATE pathtracer_core)
++    pathtracer_enable_warnings(pathtracer_render_scaling)
+ endif()
+
+ include(CTest)
+diff --git a/tests/tests.cpp b/tests/tests.cpp
+index ab1eb63..f35e29c 100644
+--- a/tests/tests.cpp
++++ b/tests/tests.cpp
+@@ -772,7 +772,7 @@ TEST(parallel_participants_process_each_sample_once) {
+                                    [](const auto& a, const auto& b) { return a.first == b.first; }) ==
+                 unordered_expected.end());
+
+-    for (int count : {1, 2, 8, 16}) {
++    for (int count : {1, 2, 4, 8, 16}) {
+         const auto participants = static_cast<std::size_t>(count);
+         const auto probe = std::make_shared<RenderProbe>(participants);
+         const pt::Sphere world{{0.0, 0.0, 0.0}, 2.0, probe};

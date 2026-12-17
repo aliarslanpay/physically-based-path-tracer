@@ -1,0 +1,41 @@
+--- a/src/render_work.hpp
++++ b/src/render_work.hpp
+@@ -47,7 +47,7 @@
+     }
+
+ private:
+-    static constexpr std::size_t tile_edge = 16U;
++    static constexpr std::size_t tile_edge = 8U;
+     std::size_t width_;
+     std::size_t height_;
+     std::size_t columns_;
+--- a/tests/tests.cpp
++++ b/tests/tests.cpp
+@@ -556,8 +556,8 @@
+             EXPECT_TRUE(count == 1);
+         }
+     }
+-    EXPECT_TRUE((pt::detail::TileGrid{16, 16}.count() == 1U));
+-    EXPECT_TRUE((pt::detail::TileGrid{17, 17}.count() == 4U));
++    EXPECT_TRUE((pt::detail::TileGrid{16, 16}.count() == 4U));
++    EXPECT_TRUE((pt::detail::TileGrid{17, 17}.count() == 9U));
+ }
+
+ TEST(tile_grid_validates_dimensions_and_clips_large_bounds) {
+--- a/tests/parallel_render_regression.cmake
++++ b/tests/parallel_render_regression.cmake
+@@ -91,7 +91,7 @@
+         endforeach()
+         render_case("${scene}" "${accelerator}" repeat 65 37 4 4)
+         compare_images("${reference}" "${rendered_file}")
+-        render_case("${scene}" "${accelerator}" auto 65 37 0 "[1-9]|1[0-5]")
++        render_case("${scene}" "${accelerator}" auto 65 37 0 "1|2|3|4|5|6|7|8|9|10|11|12|13|14|15|16|17|18|19|20|21|22|23|24|25|26|27|28|29|30|31|32|33|34|35|36|37|38|39|40|41|42|43|44|45")
+         compare_images("${reference}" "${rendered_file}")
+     endforeach()
+     render_case("${scene}" default default-accelerator 65 37 2 2)
+@@ -99,4 +99,4 @@
+ endforeach()
+
+ render_case(materials bvh one-tile 1 1 256 1)
+-render_case(materials bvh two-tiles 17 10 16 2)
++render_case(materials bvh clipped-grid 17 10 16 6)

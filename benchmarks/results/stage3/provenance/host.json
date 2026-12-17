@@ -1,0 +1,932 @@
+{
+  "setup": {
+    "timestamp": "2026-12-13T22:01:03.825486+01:00",
+    "windows_version": [
+      10,
+      0,
+      26300,
+      2,
+      ""
+    ],
+    "architecture": "AMD64",
+    "cpu": "11th Gen Intel(R) Core(TM) i7-11800H @ 2.30GHz",
+    "physical_cores": 8,
+    "logical_processors": 16,
+    "process_affinity_mask": "0xffff",
+    "system_mask": "0xffff",
+    "physical_core_masks": [
+      "0x3",
+      "0xc",
+      "0x30",
+      "0xc0",
+      "0x300",
+      "0xc00",
+      "0x3000",
+      "0xc000"
+    ],
+    "python_cpu_count": 16,
+    "power_plan": "Power Scheme GUID: 1257d489-75b9-4fa3-aeaa-ebd0865e8109  (High performance)",
+    "ac_line": "online",
+    "battery_percent": 100,
+    "battery_saver": false,
+    "frequency_api_snapshot_mhz": [
+      {
+        "logical_processor": 0,
+        "current": 2304,
+        "maximum": 2304,
+        "limit": 2304
+      },
+      {
+        "logical_processor": 1,
+        "current": 2304,
+        "maximum": 2304,
+        "limit": 2304
+      },
+      {
+        "logical_processor": 2,
+        "current": 2304,
+        "maximum": 2304,
+        "limit": 2304
+      },
+      {
+        "logical_processor": 3,
+        "current": 2304,
+        "maximum": 2304,
+        "limit": 2304
+      },
+      {
+        "logical_processor": 4,
+        "current": 2304,
+        "maximum": 2304,
+        "limit": 2304
+      },
+      {
+        "logical_processor": 5,
+        "current": 2304,
+        "maximum": 2304,
+        "limit": 2304
+      },
+      {
+        "logical_processor": 6,
+        "current": 2304,
+        "maximum": 2304,
+        "limit": 2304
+      },
+      {
+        "logical_processor": 7,
+        "current": 2304,
+        "maximum": 2304,
+        "limit": 2304
+      },
+      {
+        "logical_processor": 8,
+        "current": 2304,
+        "maximum": 2304,
+        "limit": 2304
+      },
+      {
+        "logical_processor": 9,
+        "current": 2304,
+        "maximum": 2304,
+        "limit": 2304
+      },
+      {
+        "logical_processor": 10,
+        "current": 2304,
+        "maximum": 2304,
+        "limit": 2304
+      },
+      {
+        "logical_processor": 11,
+        "current": 2304,
+        "maximum": 2304,
+        "limit": 2304
+      },
+      {
+        "logical_processor": 12,
+        "current": 2304,
+        "maximum": 2304,
+        "limit": 2304
+      },
+      {
+        "logical_processor": 13,
+        "current": 2304,
+        "maximum": 2304,
+        "limit": 2304
+      },
+      {
+        "logical_processor": 14,
+        "current": 2304,
+        "maximum": 2304,
+        "limit": 2304
+      },
+      {
+        "logical_processor": 15,
+        "current": 2304,
+        "maximum": 2304,
+        "limit": 2304
+      }
+    ],
+    "nonidle_fraction_500ms": 0.095703125,
+    "thermal_telemetry": null,
+    "thermal_note": "No calibrated per-core temperature or throttling data collected."
+  },
+  "strong": {
+    "before": {
+      "timestamp": "2026-12-13T22:07:48.224474+01:00",
+      "windows_version": [
+        10,
+        0,
+        26300,
+        2,
+        ""
+      ],
+      "architecture": "AMD64",
+      "cpu": "11th Gen Intel(R) Core(TM) i7-11800H @ 2.30GHz",
+      "physical_cores": 8,
+      "logical_processors": 16,
+      "process_affinity_mask": "0xffff",
+      "system_mask": "0xffff",
+      "physical_core_masks": [
+        "0x3",
+        "0xc",
+        "0x30",
+        "0xc0",
+        "0x300",
+        "0xc00",
+        "0x3000",
+        "0xc000"
+      ],
+      "python_cpu_count": 16,
+      "power_plan": "Power Scheme GUID: 1257d489-75b9-4fa3-aeaa-ebd0865e8109  (High performance)",
+      "ac_line": "online",
+      "battery_percent": 100,
+      "battery_saver": false,
+      "frequency_api_snapshot_mhz": [
+        {
+          "logical_processor": 0,
+          "current": 2304,
+          "maximum": 2304,
+          "limit": 2304
+        },
+        {
+          "logical_processor": 1,
+          "current": 2304,
+          "maximum": 2304,
+          "limit": 2304
+        },
+        {
+          "logical_processor": 2,
+          "current": 2304,
+          "maximum": 2304,
+          "limit": 2304
+        },
+        {
+          "logical_processor": 3,
+          "current": 2304,
+          "maximum": 2304,
+          "limit": 2304
+        },
+        {
+          "logical_processor": 4,
+          "current": 2304,
+          "maximum": 2304,
+          "limit": 2304
+        },
+        {
+          "logical_processor": 5,
+          "current": 2304,
+          "maximum": 2304,
+          "limit": 2304
+        },
+        {
+          "logical_processor": 6,
+          "current": 2304,
+          "maximum": 2304,
+          "limit": 2304
+        },
+        {
+          "logical_processor": 7,
+          "current": 2304,
+          "maximum": 2304,
+          "limit": 2304
+        },
+        {
+          "logical_processor": 8,
+          "current": 2304,
+          "maximum": 2304,
+          "limit": 2304
+        },
+        {
+          "logical_processor": 9,
+          "current": 2304,
+          "maximum": 2304,
+          "limit": 2304
+        },
+        {
+          "logical_processor": 10,
+          "current": 2304,
+          "maximum": 2304,
+          "limit": 2304
+        },
+        {
+          "logical_processor": 11,
+          "current": 2304,
+          "maximum": 2304,
+          "limit": 2304
+        },
+        {
+          "logical_processor": 12,
+          "current": 2304,
+          "maximum": 2304,
+          "limit": 2304
+        },
+        {
+          "logical_processor": 13,
+          "current": 2304,
+          "maximum": 2304,
+          "limit": 2304
+        },
+        {
+          "logical_processor": 14,
+          "current": 2304,
+          "maximum": 2304,
+          "limit": 2304
+        },
+        {
+          "logical_processor": 15,
+          "current": 2304,
+          "maximum": 2304,
+          "limit": 2304
+        }
+      ],
+      "nonidle_fraction_500ms": 0.11491935483870967,
+      "thermal_telemetry": null,
+      "thermal_note": "No calibrated per-core temperature or throttling data collected."
+    },
+    "after": {
+      "timestamp": "2026-12-13T22:12:06.352065+01:00",
+      "windows_version": [
+        10,
+        0,
+        26300,
+        2,
+        ""
+      ],
+      "architecture": "AMD64",
+      "cpu": "11th Gen Intel(R) Core(TM) i7-11800H @ 2.30GHz",
+      "physical_cores": 8,
+      "logical_processors": 16,
+      "process_affinity_mask": "0xffff",
+      "system_mask": "0xffff",
+      "physical_core_masks": [
+        "0x3",
+        "0xc",
+        "0x30",
+        "0xc0",
+        "0x300",
+        "0xc00",
+        "0x3000",
+        "0xc000"
+      ],
+      "python_cpu_count": 16,
+      "power_plan": "Power Scheme GUID: 1257d489-75b9-4fa3-aeaa-ebd0865e8109  (High performance)",
+      "ac_line": "online",
+      "battery_percent": 100,
+      "battery_saver": false,
+      "frequency_api_snapshot_mhz": [
+        {
+          "logical_processor": 0,
+          "current": 2304,
+          "maximum": 2304,
+          "limit": 2304
+        },
+        {
+          "logical_processor": 1,
+          "current": 2304,
+          "maximum": 2304,
+          "limit": 2304
+        },
+        {
+          "logical_processor": 2,
+          "current": 2304,
+          "maximum": 2304,
+          "limit": 2304
+        },
+        {
+          "logical_processor": 3,
+          "current": 2304,
+          "maximum": 2304,
+          "limit": 2304
+        },
+        {
+          "logical_processor": 4,
+          "current": 2304,
+          "maximum": 2304,
+          "limit": 2304
+        },
+        {
+          "logical_processor": 5,
+          "current": 2304,
+          "maximum": 2304,
+          "limit": 2304
+        },
+        {
+          "logical_processor": 6,
+          "current": 2304,
+          "maximum": 2304,
+          "limit": 2304
+        },
+        {
+          "logical_processor": 7,
+          "current": 2304,
+          "maximum": 2304,
+          "limit": 2304
+        },
+        {
+          "logical_processor": 8,
+          "current": 2304,
+          "maximum": 2304,
+          "limit": 2304
+        },
+        {
+          "logical_processor": 9,
+          "current": 2304,
+          "maximum": 2304,
+          "limit": 2304
+        },
+        {
+          "logical_processor": 10,
+          "current": 2304,
+          "maximum": 2304,
+          "limit": 2304
+        },
+        {
+          "logical_processor": 11,
+          "current": 2304,
+          "maximum": 2304,
+          "limit": 2304
+        },
+        {
+          "logical_processor": 12,
+          "current": 2304,
+          "maximum": 2304,
+          "limit": 2304
+        },
+        {
+          "logical_processor": 13,
+          "current": 2304,
+          "maximum": 2304,
+          "limit": 2304
+        },
+        {
+          "logical_processor": 14,
+          "current": 2304,
+          "maximum": 2304,
+          "limit": 2304
+        },
+        {
+          "logical_processor": 15,
+          "current": 2304,
+          "maximum": 2304,
+          "limit": 2304
+        }
+      ],
+      "nonidle_fraction_500ms": 0.026804123711340205,
+      "thermal_telemetry": null,
+      "thermal_note": "No calibrated per-core temperature or throttling data collected."
+    }
+  },
+  "schedulers": {
+    "before": {
+      "timestamp": "2026-12-13T22:01:50.906266+01:00",
+      "windows_version": [
+        10,
+        0,
+        26300,
+        2,
+        ""
+      ],
+      "architecture": "AMD64",
+      "cpu": "11th Gen Intel(R) Core(TM) i7-11800H @ 2.30GHz",
+      "physical_cores": 8,
+      "logical_processors": 16,
+      "process_affinity_mask": "0xffff",
+      "system_mask": "0xffff",
+      "physical_core_masks": [
+        "0x3",
+        "0xc",
+        "0x30",
+        "0xc0",
+        "0x300",
+        "0xc00",
+        "0x3000",
+        "0xc000"
+      ],
+      "python_cpu_count": 16,
+      "power_plan": "Power Scheme GUID: 1257d489-75b9-4fa3-aeaa-ebd0865e8109  (High performance)",
+      "ac_line": "online",
+      "battery_percent": 100,
+      "battery_saver": false,
+      "frequency_api_snapshot_mhz": [
+        {
+          "logical_processor": 0,
+          "current": 2304,
+          "maximum": 2304,
+          "limit": 2304
+        },
+        {
+          "logical_processor": 1,
+          "current": 2304,
+          "maximum": 2304,
+          "limit": 2304
+        },
+        {
+          "logical_processor": 2,
+          "current": 2304,
+          "maximum": 2304,
+          "limit": 2304
+        },
+        {
+          "logical_processor": 3,
+          "current": 2304,
+          "maximum": 2304,
+          "limit": 2304
+        },
+        {
+          "logical_processor": 4,
+          "current": 2304,
+          "maximum": 2304,
+          "limit": 2304
+        },
+        {
+          "logical_processor": 5,
+          "current": 2304,
+          "maximum": 2304,
+          "limit": 2304
+        },
+        {
+          "logical_processor": 6,
+          "current": 2304,
+          "maximum": 2304,
+          "limit": 2304
+        },
+        {
+          "logical_processor": 7,
+          "current": 2304,
+          "maximum": 2304,
+          "limit": 2304
+        },
+        {
+          "logical_processor": 8,
+          "current": 2304,
+          "maximum": 2304,
+          "limit": 2304
+        },
+        {
+          "logical_processor": 9,
+          "current": 2304,
+          "maximum": 2304,
+          "limit": 2304
+        },
+        {
+          "logical_processor": 10,
+          "current": 2304,
+          "maximum": 2304,
+          "limit": 2304
+        },
+        {
+          "logical_processor": 11,
+          "current": 2304,
+          "maximum": 2304,
+          "limit": 2304
+        },
+        {
+          "logical_processor": 12,
+          "current": 2304,
+          "maximum": 2304,
+          "limit": 2304
+        },
+        {
+          "logical_processor": 13,
+          "current": 2304,
+          "maximum": 2304,
+          "limit": 2304
+        },
+        {
+          "logical_processor": 14,
+          "current": 2304,
+          "maximum": 2304,
+          "limit": 2304
+        },
+        {
+          "logical_processor": 15,
+          "current": 2304,
+          "maximum": 2304,
+          "limit": 2304
+        }
+      ],
+      "nonidle_fraction_500ms": 0.007905138339920948,
+      "thermal_telemetry": null,
+      "thermal_note": "No calibrated per-core temperature or throttling data collected."
+    },
+    "after": {
+      "timestamp": "2026-12-13T22:07:14.891243+01:00",
+      "windows_version": [
+        10,
+        0,
+        26300,
+        2,
+        ""
+      ],
+      "architecture": "AMD64",
+      "cpu": "11th Gen Intel(R) Core(TM) i7-11800H @ 2.30GHz",
+      "physical_cores": 8,
+      "logical_processors": 16,
+      "process_affinity_mask": "0xffff",
+      "system_mask": "0xffff",
+      "physical_core_masks": [
+        "0x3",
+        "0xc",
+        "0x30",
+        "0xc0",
+        "0x300",
+        "0xc00",
+        "0x3000",
+        "0xc000"
+      ],
+      "python_cpu_count": 16,
+      "power_plan": "Power Scheme GUID: 1257d489-75b9-4fa3-aeaa-ebd0865e8109  (High performance)",
+      "ac_line": "online",
+      "battery_percent": 100,
+      "battery_saver": false,
+      "frequency_api_snapshot_mhz": [
+        {
+          "logical_processor": 0,
+          "current": 2304,
+          "maximum": 2304,
+          "limit": 2304
+        },
+        {
+          "logical_processor": 1,
+          "current": 2304,
+          "maximum": 2304,
+          "limit": 2304
+        },
+        {
+          "logical_processor": 2,
+          "current": 2304,
+          "maximum": 2304,
+          "limit": 2304
+        },
+        {
+          "logical_processor": 3,
+          "current": 2304,
+          "maximum": 2304,
+          "limit": 2304
+        },
+        {
+          "logical_processor": 4,
+          "current": 2304,
+          "maximum": 2304,
+          "limit": 2304
+        },
+        {
+          "logical_processor": 5,
+          "current": 2304,
+          "maximum": 2304,
+          "limit": 2304
+        },
+        {
+          "logical_processor": 6,
+          "current": 2304,
+          "maximum": 2304,
+          "limit": 2304
+        },
+        {
+          "logical_processor": 7,
+          "current": 2304,
+          "maximum": 2304,
+          "limit": 2304
+        },
+        {
+          "logical_processor": 8,
+          "current": 2304,
+          "maximum": 2304,
+          "limit": 2304
+        },
+        {
+          "logical_processor": 9,
+          "current": 2304,
+          "maximum": 2304,
+          "limit": 2304
+        },
+        {
+          "logical_processor": 10,
+          "current": 2304,
+          "maximum": 2304,
+          "limit": 2304
+        },
+        {
+          "logical_processor": 11,
+          "current": 2304,
+          "maximum": 2304,
+          "limit": 2304
+        },
+        {
+          "logical_processor": 12,
+          "current": 2304,
+          "maximum": 2304,
+          "limit": 2304
+        },
+        {
+          "logical_processor": 13,
+          "current": 2304,
+          "maximum": 2304,
+          "limit": 2304
+        },
+        {
+          "logical_processor": 14,
+          "current": 2304,
+          "maximum": 2304,
+          "limit": 2304
+        },
+        {
+          "logical_processor": 15,
+          "current": 2304,
+          "maximum": 2304,
+          "limit": 2304
+        }
+      ],
+      "nonidle_fraction_500ms": 0.09486166007905138,
+      "thermal_telemetry": null,
+      "thermal_note": "No calibrated per-core temperature or throttling data collected."
+    }
+  },
+  "materials-repeat": {
+    "before": {
+      "timestamp": "2026-12-13T22:13:02.963707+01:00",
+      "windows_version": [
+        10,
+        0,
+        26300,
+        2,
+        ""
+      ],
+      "architecture": "AMD64",
+      "cpu": "11th Gen Intel(R) Core(TM) i7-11800H @ 2.30GHz",
+      "physical_cores": 8,
+      "logical_processors": 16,
+      "process_affinity_mask": "0xffff",
+      "system_mask": "0xffff",
+      "physical_core_masks": [
+        "0x3",
+        "0xc",
+        "0x30",
+        "0xc0",
+        "0x300",
+        "0xc00",
+        "0x3000",
+        "0xc000"
+      ],
+      "python_cpu_count": 16,
+      "power_plan": "Power Scheme GUID: 1257d489-75b9-4fa3-aeaa-ebd0865e8109  (High performance)",
+      "ac_line": "online",
+      "battery_percent": 100,
+      "battery_saver": false,
+      "frequency_api_snapshot_mhz": [
+        {
+          "logical_processor": 0,
+          "current": 2304,
+          "maximum": 2304,
+          "limit": 2304
+        },
+        {
+          "logical_processor": 1,
+          "current": 2304,
+          "maximum": 2304,
+          "limit": 2304
+        },
+        {
+          "logical_processor": 2,
+          "current": 2304,
+          "maximum": 2304,
+          "limit": 2304
+        },
+        {
+          "logical_processor": 3,
+          "current": 2304,
+          "maximum": 2304,
+          "limit": 2304
+        },
+        {
+          "logical_processor": 4,
+          "current": 2304,
+          "maximum": 2304,
+          "limit": 2304
+        },
+        {
+          "logical_processor": 5,
+          "current": 2304,
+          "maximum": 2304,
+          "limit": 2304
+        },
+        {
+          "logical_processor": 6,
+          "current": 2304,
+          "maximum": 2304,
+          "limit": 2304
+        },
+        {
+          "logical_processor": 7,
+          "current": 2304,
+          "maximum": 2304,
+          "limit": 2304
+        },
+        {
+          "logical_processor": 8,
+          "current": 2304,
+          "maximum": 2304,
+          "limit": 2304
+        },
+        {
+          "logical_processor": 9,
+          "current": 2304,
+          "maximum": 2304,
+          "limit": 2304
+        },
+        {
+          "logical_processor": 10,
+          "current": 2304,
+          "maximum": 2304,
+          "limit": 2304
+        },
+        {
+          "logical_processor": 11,
+          "current": 2304,
+          "maximum": 2304,
+          "limit": 2304
+        },
+        {
+          "logical_processor": 12,
+          "current": 2304,
+          "maximum": 2304,
+          "limit": 2304
+        },
+        {
+          "logical_processor": 13,
+          "current": 2304,
+          "maximum": 2304,
+          "limit": 2304
+        },
+        {
+          "logical_processor": 14,
+          "current": 2304,
+          "maximum": 2304,
+          "limit": 2304
+        },
+        {
+          "logical_processor": 15,
+          "current": 2304,
+          "maximum": 2304,
+          "limit": 2304
+        }
+      ],
+      "nonidle_fraction_500ms": 0.1536926147704591,
+      "thermal_telemetry": null,
+      "thermal_note": "No calibrated per-core temperature or throttling data collected."
+    },
+    "after": {
+      "timestamp": "2026-12-13T22:13:54.336481+01:00",
+      "windows_version": [
+        10,
+        0,
+        26300,
+        2,
+        ""
+      ],
+      "architecture": "AMD64",
+      "cpu": "11th Gen Intel(R) Core(TM) i7-11800H @ 2.30GHz",
+      "physical_cores": 8,
+      "logical_processors": 16,
+      "process_affinity_mask": "0xffff",
+      "system_mask": "0xffff",
+      "physical_core_masks": [
+        "0x3",
+        "0xc",
+        "0x30",
+        "0xc0",
+        "0x300",
+        "0xc00",
+        "0x3000",
+        "0xc000"
+      ],
+      "python_cpu_count": 16,
+      "power_plan": "Power Scheme GUID: 1257d489-75b9-4fa3-aeaa-ebd0865e8109  (High performance)",
+      "ac_line": "online",
+      "battery_percent": 100,
+      "battery_saver": false,
+      "frequency_api_snapshot_mhz": [
+        {
+          "logical_processor": 0,
+          "current": 2304,
+          "maximum": 2304,
+          "limit": 2304
+        },
+        {
+          "logical_processor": 1,
+          "current": 2304,
+          "maximum": 2304,
+          "limit": 2304
+        },
+        {
+          "logical_processor": 2,
+          "current": 2304,
+          "maximum": 2304,
+          "limit": 2304
+        },
+        {
+          "logical_processor": 3,
+          "current": 2304,
+          "maximum": 2304,
+          "limit": 2304
+        },
+        {
+          "logical_processor": 4,
+          "current": 2304,
+          "maximum": 2304,
+          "limit": 2304
+        },
+        {
+          "logical_processor": 5,
+          "current": 2304,
+          "maximum": 2304,
+          "limit": 2304
+        },
+        {
+          "logical_processor": 6,
+          "current": 2304,
+          "maximum": 2304,
+          "limit": 2304
+        },
+        {
+          "logical_processor": 7,
+          "current": 2304,
+          "maximum": 2304,
+          "limit": 2304
+        },
+        {
+          "logical_processor": 8,
+          "current": 2304,
+          "maximum": 2304,
+          "limit": 2304
+        },
+        {
+          "logical_processor": 9,
+          "current": 2304,
+          "maximum": 2304,
+          "limit": 2304
+        },
+        {
+          "logical_processor": 10,
+          "current": 2304,
+          "maximum": 2304,
+          "limit": 2304
+        },
+        {
+          "logical_processor": 11,
+          "current": 2304,
+          "maximum": 2304,
+          "limit": 2304
+        },
+        {
+          "logical_processor": 12,
+          "current": 2304,
+          "maximum": 2304,
+          "limit": 2304
+        },
+        {
+          "logical_processor": 13,
+          "current": 2304,
+          "maximum": 2304,
+          "limit": 2304
+        },
+        {
+          "logical_processor": 14,
+          "current": 2304,
+          "maximum": 2304,
+          "limit": 2304
+        },
+        {
+          "logical_processor": 15,
+          "current": 2304,
+          "maximum": 2304,
+          "limit": 2304
+        }
+      ],
+      "nonidle_fraction_500ms": 0.060665362035225046,
+      "thermal_telemetry": null,
+      "thermal_note": "No calibrated per-core temperature or throttling data collected."
+    }
+  }
+}

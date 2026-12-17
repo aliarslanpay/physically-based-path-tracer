@@ -4,7 +4,7 @@
 
 A compact CPU renderer built around a tested Monte Carlo path-tracing core. The project ingests indexed triangle meshes from OBJ files and can traverse the same immutable primitive set through either a brute-force linear accelerator or a deterministic bounding volume hierarchy (BVH).
 
-The implementation focuses on geometry representation, computational robustness, reproducibility, and measured algorithmic improvement. It deliberately does not mix the BVH results with multithreading, GPU acceleration, advanced microfacet materials, or importance-sampled lighting.
+The implementation focuses on geometry representation, computational robustness, and reproducible CPU rendering, with measured results for BVH acceleration and parallel execution.
 
 ## Example Renders
 
@@ -39,7 +39,7 @@ The mesh model in [`assets/models/faceted_gem.obj`](assets/models/faceted_gem.ob
 - Runtime-selectable `linear` and `bvh` traversal over the same primitive objects
 - Linear accumulation, exposure, Reinhard tone mapping, sRGB transfer, and 8-bit PPM output
 - 120 internal automated test cases plus executable-level render regressions
-- Dedicated Release-mode acceleration benchmark with correctness checks
+- Dedicated Release-mode acceleration and render scaling benchmarks with exactness checks
 
 ## Architecture
 
@@ -65,7 +65,7 @@ flowchart TD
 | `materials` | Emission and scatter contracts plus Lambertian, metal, dielectric, and emissive models |
 | `rendering` | Camera rays, iterative path integration, image storage, color processing, and PPM output |
 | `scenes` | Reproducible showcase scenes and deterministic height-field generation |
-| `benchmarks` | Verified linear-versus-BVH traversal and full-render measurements |
+| `benchmarks` | Verified traversal, full-render acceleration, and parallel scaling measurements |
 
 `HittableList` owns `std::shared_ptr<const Hittable>` values. A linear accelerator copies those shared handles; a BVH reorders handles into deterministic leaves. No geometry is duplicated. Each `MeshTriangle` shares one immutable `TriangleMeshData` object and keeps only its triangle-specific precomputed intersection data and bounds.
 
@@ -74,6 +74,8 @@ Geometry objects continue to own immutable materials through `std::shared_ptr<co
 ## Rendering Approach
 
 For each pixel, the renderer derives an independent RNG stream for every sample, jitters the primary camera ray, and iteratively follows the path up to the configured depth. At every hit it adds emitted radiance, samples the material, and updates path throughput. Missing geometry contributes the configured environment.
+
+Parallel rendering uses dynamic 16 × 16 tiles, clipped at image edges. The caller and scoped `std::jthread` workers claim tiles from a shared atomic counter. The caller joins the workers before the image is returned. The default serial path renders directly on the caller without launching workers.
 
 Lambertian directions use a cosine-weighted hemisphere distribution, so the BRDF/cosine/PDF ratio reduces to albedo in the throughput update. Path termination remains deterministic maximum depth; Russian roulette is not implemented.
 
@@ -151,7 +153,7 @@ The default seed is `42`. SplitMix64 combines the base seed with pixel coordinat
 
 BVH construction and traversal do not consume random values, so acceleration mode cannot perturb stochastic sample streams. Tests compare linear and BVH hit/miss, closest `t`, hit point, normal, face orientation, and material identity over deterministic ray sets. A separate executable regression renders the OBJ mesh through both modes and requires byte-identical PPM hashes.
 
-Parallel rendering changes the order in which pixels are visited. Each pixel retains its sample order and accumulation, so successful renders agree bit for bit for fixed render inputs, build, and floating-point environment. `pt::render()` returns after all participants finish. Parallel calls require immutable scene data and reentrant geometry and materials. Custom implementations must give consistent results for the same arguments and RNG state to preserve determinism.
+Parallel rendering changes the order in which pixels are visited. Each pixel retains its sample order and accumulation, so successful renders agree bit for bit for fixed render inputs, build, and floating-point environment. Tests verify the accumulated channel bits, sample coverage and encoded PPM bytes against serial rendering. Parallel calls require immutable scene data and reentrant geometry and materials. Custom implementations must give consistent results for the same arguments and RNG state to preserve determinism.
 
 ## Build
 
@@ -170,7 +172,7 @@ cmake --build build -j
 ctest --test-dir build --output-on-failure
 ```
 
-Release build, including the benchmark target:
+Release build, including the benchmark targets:
 
 ```bash
 cmake -S . -B build-release \
@@ -248,6 +250,8 @@ CTest defines seven entries:
 
 ## Benchmarking
 
+### Stage 2 — BVH acceleration
+
 The benchmark executable uses the same immutable primitive set and ray ordering for both accelerators. It measures traversal independently from rendering, performs one traversal warm-up, reports the median of repeated runs, verifies hit count/checksum equivalence, and fails if full-render images differ. PPM encoding and file I/O are excluded from render timings.
 
 Run it from a Release build:
@@ -296,6 +300,32 @@ are not general BVH performance claims. The large difference is expected
 because linear traversal tests every one of 9,800 triangles per query, while
 the BVH rejects spatially unrelated primitive ranges.
 
+### Stage 3 — Render scaling
+
+`pathtracer_render_scaling` compares participant counts within one Release build. It checks every warm-up and timed image's dimensions and accumulated channel bits against an untimed serial reference, then writes the trial order, exactness results and per-count statistics as CSV.
+
+```bash
+./build-release/pathtracer_render_scaling --quick
+./build-release/pathtracer_render_scaling --scene cornell --accel bvh --width 320 --samples 12 --depth 10 --seed 1729 --threads 1,2,4,8,16 --warmups 1 --repetitions 3 --order-seed 31853
+./build-release/pathtracer_render_scaling --help
+```
+
+The benchmark accepts `--scene` (`materials`, `cornell`, `triangles`, `mesh`, or `mesh-benchmark`), `--accel` (`linear` or `bvh`), `--width`, `--samples`, `--depth`, `--seed`, `--threads`, `--warmups`, `--repetitions`, `--order-seed`, `--quick`, and `--help` (`-h`). Give `--threads` a comma-separated list of unique counts from 0 to 256, with 0 for automatic selection. Include 1 for the speedup baseline. `--quick` defaults to width 37, 2 spp, depth 3, zero warm-ups, one measured repetition and counts `1,4,256`. Explicit options override the quick defaults.
+
+The measurements below used an Intel Core i7-11800H with eight physical cores and sixteen logical processors, Windows x64, GCC 16.2.0 (MSYS2 UCRT64), and a C++20 Release build with `-O3 -DNDEBUG`. Runs were unpinned, on AC power with the High performance power plan, and used render seed 1729. Each workload used two blocks with one warm-up and three measured repetitions per count per block. Requested and effective participant counts matched throughout.
+
+Timings include image allocation, worker startup, scheduling, rendering and joining. Scene and camera setup, acceleration construction, verification, encoding and file I/O are outside the timed interval. The table shows median render milliseconds for dynamic 16 × 16 tiles. Speedup uses the same-build one-participant median, and efficiency divides speedup by the effective count.
+
+| BVH workload | Dimensions, spp, depth | 1 | 2 | 4 | 8 | 16 | Speedup at 16 | Efficiency at 16 | Time saved 8→16 |
+| --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |
+| Materials | 440 × 248, 26, 8 | 2382.9 | 1203.9 | 630.9 | 380.8 | 268.4 | 8.88× | 55.5% | 29.5% |
+| Cornell | 320 × 320, 12, 10 | 2312.1 | 1194.2 | 627.4 | 381.8 | 292.6 | 7.90× | 49.4% | 23.4% |
+| Procedural mesh | 420 × 236, 26, 8 | 2271.7 | 1144.9 | 608.5 | 340.4 | 260.2 | 8.73× | 54.6% | 23.5% |
+
+The scheduler screen compared dynamic rows and 8 × 8, 16 × 16 and 32 × 32 tiles. The roughly 1% aggregate advantage of 8 × 8 reversed on Materials, and the focused Materials repeat split evenly at 4, 8 and 16 participants. The renderer retains dynamic 16 × 16 tiles.
+
+These results describe parallel execution with the BVH fixed on one host. The Stage 2 figures measure the effect of replacing linear traversal with the BVH. Run-to-run variation and unobserved thread placement limit conclusions about tile size and SMT. The [benchmark record](benchmarks/results/stage3/README.md) includes replay instructions, [detailed ranges and MAD](benchmarks/results/stage3/statistics.md), [raw timings](benchmarks/results/stage3/raw/), and [channel-bit and PPM digests](benchmarks/results/stage3/raw/equivalence.csv).
+
 ## Current Scope and Limitations
 
 Implemented in the current stage:
@@ -320,9 +350,6 @@ Not implemented:
 
 ## Planned Extensions
 
-The next performance stage can add:
-
-- one-thread versus multi-thread scaling benchmarks.
-- targeted profiling of BVH traversal, shading, and image accumulation.
+Future performance work can profile BVH traversal, shading, and image accumulation.
 
 Advanced microfacet shading, explicit light sampling/MIS, texture mapping, and optional GPU work remain separate graphics-quality/backend stages.

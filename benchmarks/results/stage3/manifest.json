@@ -1,0 +1,98 @@
+{
+  "strong": {
+    "workloads": {
+      "materials": [
+        "materials",
+        440,
+        26,
+        8,
+        "bvh"
+      ],
+      "cornell": [
+        "cornell",
+        320,
+        12,
+        10,
+        "bvh"
+      ],
+      "mesh": [
+        "mesh-benchmark",
+        420,
+        26,
+        8,
+        "bvh"
+      ]
+    },
+    "policies": [
+      "tile16",
+      "tile8"
+    ],
+    "workers": "1,2,4,8,16",
+    "warmups_per_invocation": 1,
+    "measured_per_invocation": 3,
+    "blocks": 2,
+    "render_seed": 1729,
+    "ordering_seed": 31853,
+    "ordering": "Seeded initial permutations, rotated at each block. Same benchmark shuffle seed across policies in a workload/block; benchmark rotates each round."
+  },
+  "schedulers": {
+    "workloads": {
+      "materials": [
+        "materials",
+        440,
+        26,
+        8,
+        "bvh"
+      ],
+      "cornell": [
+        "cornell",
+        320,
+        12,
+        10,
+        "bvh"
+      ],
+      "mesh": [
+        "mesh-benchmark",
+        420,
+        26,
+        8,
+        "bvh"
+      ]
+    },
+    "policies": [
+      "tile16",
+      "rows",
+      "tile8",
+      "tile32"
+    ],
+    "workers": "4,8,16",
+    "warmups_per_invocation": 1,
+    "measured_per_invocation": 2,
+    "blocks": 4,
+    "render_seed": 1729,
+    "ordering_seed": 31853,
+    "ordering": "Seeded initial permutations, rotated at each block. Same benchmark shuffle seed across policies in a workload/block; benchmark rotates each round."
+  },
+  "materials-repeat": {
+    "workloads": {
+      "materials": [
+        "materials",
+        440,
+        26,
+        8,
+        "bvh"
+      ]
+    },
+    "policies": [
+      "tile16",
+      "tile8"
+    ],
+    "workers": "4,8,16",
+    "warmups_per_invocation": 1,
+    "measured_per_invocation": 2,
+    "blocks": 4,
+    "render_seed": 1729,
+    "ordering_seed": 31853,
+    "ordering": "Seeded initial permutations, rotated at each block. Same benchmark shuffle seed across policies in a workload/block; benchmark rotates each round."
+  }
+}
