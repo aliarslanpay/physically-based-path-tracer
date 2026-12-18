@@ -188,16 +188,16 @@ Warnings are enabled per target. GCC and Clang use `-Wall -Wextra -Wpedantic -Wc
 BVH is the default accelerator:
 
 ```bash
-./build-release/pathtracer --scene materials
-./build-release/pathtracer --scene cornell
-./build-release/pathtracer --scene triangles
-./build-release/pathtracer --scene mesh --accel bvh
+./build-release/pathtracer --scene materials --output output/materials-demo.ppm
+./build-release/pathtracer --scene cornell --output output/cornell-demo.ppm
+./build-release/pathtracer --scene triangles --output output/triangles-demo.ppm
+./build-release/pathtracer --scene mesh --accel bvh --output output/mesh-bvh-demo.ppm
 ```
 
 Run the exact same mesh through brute-force traversal:
 
 ```bash
-./build-release/pathtracer --scene mesh --accel linear
+./build-release/pathtracer --scene mesh --accel linear --output output/mesh-linear-demo.ppm
 ```
 
 Set the total number of render participants with `--threads`. The caller counts as one participant. Omission and `--threads 1` both use the serial path. `--threads 0` uses the hardware concurrency hint and falls back to one if the hint is unavailable. Requests are limited to 256 and the effective count is capped by the available work. The CLI reports both counts.
